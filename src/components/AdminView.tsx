@@ -8,7 +8,6 @@ import {
 } from '../types/poker.ts';
 import { CLUB_LOGO_PATH } from '../App.tsx';
 import { BlindEditor } from './BlindEditor.tsx';
-import { VenueGalleryManager } from './VenueGalleryManager.tsx';
 import {
   Play,
   Pause,
@@ -1618,9 +1617,6 @@ export const AdminView: React.FC = () => {
           </button>
         </div>
       </div>
-
-      {/* 6. MALINA VENUE GALLERY MANAGER */}
-      <VenueGalleryManager onNotice={showNotice} />
     </div>
   );
 };

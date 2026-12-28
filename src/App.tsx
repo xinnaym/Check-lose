@@ -16,7 +16,7 @@ import { Lock, Tv, Trophy, ShieldAlert, Spade, User, LogOut, BookOpen } from 'lu
 export type NavTab = 'home' | 'rules' | 'leaderboard' | 'live' | 'admin';
 
 export const CLUB_LOGO_PATH = `${import.meta.env.BASE_URL}assets/aistudio/IMG_1509_1a4ff1a5.png`;
-export const MALINA_LOGO_PATH = `${import.meta.env.BASE_URL}assets/aistudio/7f6db59061bd2b1cd7566085245ea516_8c164507.png`;
+export const MALINA_LOGO_PATH = `${import.meta.env.BASE_URL}assets/aistudio/IMG_1682_37ae0518.png`;
 
 const ClubLayout: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('home');

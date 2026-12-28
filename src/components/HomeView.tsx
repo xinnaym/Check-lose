@@ -2,10 +2,8 @@ import React, { useState } from 'react';
 import { useClub } from '../context/ClubContext.tsx';
 import {
   parseRegisteredPlayers,
-  parseVenueGallery,
   TEMPLATE_A_POINTS,
   TEMPLATE_B_POINTS,
-  VenuePhoto,
 } from '../types/poker.ts';
 import { CLUB_LOGO_PATH, MALINA_LOGO_PATH, NavTab } from '../App.tsx';
 import {
@@ -21,9 +19,6 @@ import {
   Calendar,
   FileText,
   MapPin,
-  Copy,
-  Check,
-  Image as ImageIcon,
 } from 'lucide-react';
 
 interface HomeViewProps {
@@ -33,11 +28,9 @@ interface HomeViewProps {
 export const HomeView: React.FC<HomeViewProps> = ({ onNavigate }) => {
   const {
     announcements,
-    clubContent,
     blindLevels,
     liveState,
     currentUser,
-    isDealerAuthorized,
     players,
     openAuthModal,
     applyToTable,
@@ -47,17 +40,6 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigate }) => {
   const [applyingTableId, setApplyingTableId] = useState<number | null>(null);
   const [selectedGameId, setSelectedGameId] = useState<number | null>(null);
   const [tableNotice, setTableNotice] = useState<string | null>(null);
-  const [addressCopied, setAddressCopied] = useState(false);
-  const [lightboxPhoto, setLightboxPhoto] = useState<VenuePhoto | null>(null);
-
-  const venuePhotos = parseVenueGallery(clubContent);
-
-  const handleCopyAddress = () => {
-    const address = 'проспект Ленина, 28А/1';
-    navigator.clipboard?.writeText(address).catch(() => {});
-    setAddressCopied(true);
-    window.setTimeout(() => setAddressCopied(false), 2200);
-  };
 
   const currentLevel =
     liveState && blindLevels.length > 0
@@ -762,148 +744,27 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigate }) => {
       })()}
 
       {/* VENUE SECTION: MALINA */}
-      <section className="glass-panel rounded-3xl p-5 sm:p-8 lg:p-10">
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
-          {/* Left: Logo + Address + Actions */}
-          <div className="lg:col-span-5 space-y-5">
-            <div className="flex items-center gap-4 sm:gap-5">
-              <div className="flex h-24 w-24 sm:h-28 sm:w-28 shrink-0 items-center justify-center rounded-2xl bg-white p-2.5 shadow-lg">
-                <img
-                  src={MALINA_LOGO_PATH}
-                  alt="Логотип malina"
-                  className="h-full w-full object-contain"
-                  referrerPolicy="no-referrer"
-                />
-              </div>
+      <section className="glass-panel rounded-3xl p-5 sm:p-8">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-5 sm:gap-6">
+          <img
+            src={MALINA_LOGO_PATH}
+            alt="Логотип malina"
+            className="h-24 w-24 sm:h-28 sm:w-28 shrink-0 rounded-2xl object-cover border border-white/10 shadow-lg"
+            referrerPolicy="no-referrer"
+          />
 
-              <div className="space-y-1.5 min-w-0">
-                <div className="text-xs text-slate-400">Место проведения игр</div>
-                <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-                  malina
-                </h2>
-                <div className="flex items-start gap-1.5 text-sm text-slate-200">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#F97316]" />
-                  <span>проспект Ленина, 28А/1</span>
-                </div>
-              </div>
+          <div className="space-y-1.5 min-w-0">
+            <div className="text-xs text-slate-400">Место проведения игр</div>
+            <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              malina
+            </h2>
+            <div className="flex items-center gap-2 text-sm sm:text-base text-slate-200">
+              <MapPin className="h-4 w-4 shrink-0 text-[#F97316]" />
+              <span>проспект Ленина, 28А/1</span>
             </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={handleCopyAddress}
-                className="btn-glass inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold text-white whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {addressCopied ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>Адрес скопирован</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5 text-[#F97316]" />
-                    <span>Скопировать адрес</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('rules')}
-                className="px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Регламент →
-              </button>
-            </div>
-          </div>
-
-          {/* Right: Gallery */}
-          <div className="lg:col-span-7">
-            {venuePhotos.length > 0 ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {venuePhotos.map((photo) => (
-                  <button
-                    key={photo.id}
-                    type="button"
-                    onClick={() => setLightboxPhoto(photo)}
-                    className="group relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-black/50 border border-white/10 text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316]"
-                  >
-                    <img
-                      src={photo.url}
-                      alt={photo.caption || 'malina — интерьер'}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      referrerPolicy="no-referrer"
-                    />
-                    {photo.caption && (
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-3 pb-2.5 pt-6">
-                        <div className="truncate text-xs font-medium text-white">
-                          {photo.caption}
-                        </div>
-                      </div>
-                    )}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="glass-well flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl p-6">
-                <div className="flex items-start gap-3.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/5 text-[#F97316]">
-                    <ImageIcon className="h-5 w-5" />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="text-sm font-bold text-white">Галерея зала</div>
-                    <p className="text-xs text-slate-400">
-                      Фотографии площадки malina появятся здесь после загрузки дилером.
-                    </p>
-                  </div>
-                </div>
-                {isDealerAuthorized && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('admin')}
-                    className="btn-glass self-start sm:self-auto rounded-xl px-4 py-2 text-xs font-bold text-white whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    Добавить фото
-                  </button>
-                )}
-              </div>
-            )}
           </div>
         </div>
       </section>
-
-      {/* GALLERY LIGHTBOX */}
-      {lightboxPhoto && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
-          onClick={() => setLightboxPhoto(null)}
-        >
-          <div
-            className="relative max-w-4xl w-full space-y-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={() => setLightboxPhoto(null)}
-              aria-label="Закрыть фото"
-              className="btn-glass ml-auto flex h-10 w-10 items-center justify-center rounded-xl text-white cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            <div className="overflow-hidden rounded-2xl border border-white/10 bg-black">
-              <img
-                src={lightboxPhoto.url}
-                alt={lightboxPhoto.caption || 'malina'}
-                className="max-h-[75vh] w-full object-contain"
-                referrerPolicy="no-referrer"
-              />
-            </div>
-            {lightboxPhoto.caption && (
-              <div className="text-center text-sm text-slate-200">{lightboxPhoto.caption}</div>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* POINTS TABLE */}
       <section className="glass-panel space-y-5 rounded-3xl p-5 sm:p-8">
