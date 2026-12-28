@@ -14,6 +14,7 @@ import {
   TournamentArchiveRecord,
   UserAccount,
   UserRole,
+  VenuePhoto,
 } from '../types/poker.ts';
 
 const AUTH_USER_STORAGE_KEY = 'cep_auth_user_v1';
@@ -295,6 +296,8 @@ interface ClubContextValue {
   addPlayer: (data: { name: string; nickname: string; seasonPoints?: number; notes?: string }) => Promise<void>;
   editPlayer: (id: number, data: Partial<PlayerRecord>) => Promise<void>;
   removePlayer: (id: number) => Promise<void>;
+  saveBlindLevels: (levels: Omit<BlindLevelRecord, 'id'>[]) => Promise<void>;
+  saveVenueGallery: (photos: VenuePhoto[]) => Promise<void>;
 }
 
 const ClubContext = createContext<ClubContextValue | undefined>(undefined);
@@ -425,12 +428,12 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       localStorage.setItem(
         STATIC_STATE_STORAGE_KEY,
-        JSON.stringify({ players, announcements, liveState, blindLevels })
+        JSON.stringify({ players, announcements, liveState, blindLevels, clubContent })
       );
     } catch {
       // ignore
     }
-  }, [players, announcements, liveState, blindLevels]);
+  }, [players, announcements, liveState, blindLevels, clubContent]);
 
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {
@@ -448,6 +451,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
             );
           }
           if (parsed.liveState) setLiveState(parsed.liveState);
+          if (Array.isArray(parsed.blindLevels)) setBlindLevels(parsed.blindLevels);
+          if (Array.isArray(parsed.clubContent)) setClubContent(parsed.clubContent);
         } catch {
           // ignore
         }
@@ -1676,6 +1681,88 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPlayers((prev) => prev.filter((p) => p.id !== id));
   };
 
+  const saveBlindLevels = async (levels: Omit<BlindLevelRecord, 'id'>[]) => {
+    if (!Array.isArray(levels) || levels.length === 0) {
+      throw new Error('Добавьте хотя бы один уровень блайндов');
+    }
+    if (serverAvailableRef.current) {
+      const data = await apiCall('/api/admin/blinds', {
+        method: 'PUT',
+        body: JSON.stringify({ levels }),
+      });
+      if (Array.isArray(data?.blindLevels)) {
+        setBlindLevels(data.blindLevels);
+      }
+      if (data?.liveState) {
+        setLiveState(data.liveState);
+      }
+      return;
+    }
+
+    let gameCounter = 1;
+    const normalized: BlindLevelRecord[] = levels.map((lvl, idx) => {
+      const isBreak = Boolean(lvl.isBreak);
+      return {
+        id: idx + 1,
+        levelOrder: idx + 1,
+        levelNumber: isBreak ? null : gameCounter++,
+        isBreak,
+        breakTitle: isBreak ? String(lvl.breakTitle || 'Перерыв').trim() : '',
+        smallBlind: isBreak ? 0 : Math.max(0, Math.round(Number(lvl.smallBlind) || 0)),
+        bigBlind: isBreak ? 0 : Math.max(0, Math.round(Number(lvl.bigBlind) || 0)),
+        ante: isBreak ? 0 : Math.max(0, Math.round(Number(lvl.ante) || 0)),
+        durationSeconds: Math.max(
+          60,
+          Math.min(10800, Math.round(Number(lvl.durationSeconds) || 600))
+        ),
+      };
+    });
+    setBlindLevels(normalized);
+    setLiveState((prev) => ({
+      ...prev,
+      currentLevelIndex: Math.min(prev.currentLevelIndex, normalized.length - 1),
+      lastUpdated: Date.now(),
+    }));
+  };
+
+  const saveVenueGallery = async (photos: VenuePhoto[]) => {
+    const serialized = JSON.stringify(photos);
+    if (serverAvailableRef.current) {
+      const data = await apiCall('/api/admin/content', {
+        method: 'PUT',
+        body: JSON.stringify({
+          key: 'malina_gallery',
+          title: 'Галерея malina',
+          content: serialized,
+        }),
+      });
+      if (Array.isArray(data?.clubContent)) {
+        setClubContent(data.clubContent);
+        return;
+      }
+    }
+
+    setClubContent((prev) => {
+      const exists = prev.some((c) => c.key === 'malina_gallery');
+      if (exists) {
+        return prev.map((c) =>
+          c.key === 'malina_gallery'
+            ? { ...c, title: 'Галерея malina', content: serialized }
+            : c
+        );
+      }
+      return [
+        ...prev,
+        {
+          id: Date.now(),
+          key: 'malina_gallery',
+          title: 'Галерея malina',
+          content: serialized,
+        },
+      ];
+    });
+  };
+
   return (
     <ClubContext.Provider
       value={{
@@ -1717,6 +1804,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
         addPlayer,
         editPlayer,
         removePlayer,
+        saveBlindLevels,
+        saveVenueGallery,
       }}
     >
       {children}

@@ -7,6 +7,8 @@ import {
   TableFormat,
 } from '../types/poker.ts';
 import { CLUB_LOGO_PATH } from '../App.tsx';
+import { BlindEditor } from './BlindEditor.tsx';
+import { VenueGalleryManager } from './VenueGalleryManager.tsx';
 import {
   Play,
   Pause,
@@ -601,6 +603,9 @@ export const AdminView: React.FC = () => {
           </div>
         </form>
       </div>
+
+      {/* 1.5. BLIND STRUCTURE EDITOR */}
+      <BlindEditor onNotice={showNotice} />
 
       {/* 2. ACTIVE PLAYERS, SEARCH BY NAME/SURNAME, ONE-CLICK ELIMINATION & TABLE PENALTIES */}
       <div className="glass-panel rounded-3xl p-5 sm:p-8">
@@ -1613,6 +1618,9 @@ export const AdminView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* 6. MALINA VENUE GALLERY MANAGER */}
+      <VenueGalleryManager onNotice={showNotice} />
     </div>
   );
 };

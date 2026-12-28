@@ -29,6 +29,7 @@ import {
   toggleAnnouncementTableApplication,
   updateAnnouncement,
   updatePlayer,
+  upsertClubContent,
 } from './src/db/repository.ts';
 import {
   ActiveTournamentPlayer,
@@ -122,7 +123,7 @@ function getCurrentLevelDescription(): string {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '6mb' }));
 
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws/live' });
@@ -1076,15 +1077,70 @@ async function startServer() {
   app.put('/api/admin/blinds', requireDealerAuth, async (req, res) => {
     try {
       const { levels } = req.body as { levels: Omit<BlindLevelRecord, 'id'>[] };
-      const updated = await replaceAllBlindLevels(levels);
+      if (!Array.isArray(levels) || levels.length === 0) {
+        return res.status(400).json({ error: 'Добавьте хотя бы один уровень блайндов' });
+      }
+      let gameLevelCounter = 1;
+      const normalized: Omit<BlindLevelRecord, 'id'>[] = levels.map((lvl, idx) => {
+        const isBreak = Boolean(lvl.isBreak);
+        const durationSec = Math.max(
+          60,
+          Math.min(10800, Math.round(Number(lvl.durationSeconds) || 600))
+        );
+        const smallBlind = isBreak ? 0 : Math.max(0, Math.round(Number(lvl.smallBlind) || 0));
+        const bigBlind = isBreak ? 0 : Math.max(0, Math.round(Number(lvl.bigBlind) || 0));
+        const ante = isBreak ? 0 : Math.max(0, Math.round(Number(lvl.ante) || 0));
+        return {
+          levelOrder: idx + 1,
+          levelNumber: isBreak ? null : gameLevelCounter++,
+          isBreak,
+          breakTitle: isBreak ? String(lvl.breakTitle || 'Перерыв').trim() : '',
+          smallBlind,
+          bigBlind,
+          ante,
+          durationSeconds: durationSec,
+        };
+      });
+
+      const updated = await replaceAllBlindLevels(normalized);
       cachedBlindLevels = updated;
+      if (liveState.currentLevelIndex >= cachedBlindLevels.length) {
+        liveState.currentLevelIndex = Math.max(0, cachedBlindLevels.length - 1);
+        await saveLiveStateSnapshot(liveState);
+      }
       broadcast({
         type: 'live:state',
         payload: { liveState, blindLevels: cachedBlindLevels },
       });
-      res.json({ blindLevels: cachedBlindLevels });
+      res.json({ blindLevels: cachedBlindLevels, liveState });
     } catch (error: any) {
       res.status(500).json({ error: error.message || 'Ошибка сохранения блайндов' });
+    }
+  });
+
+  app.put('/api/admin/content', requireDealerAuth, async (req, res) => {
+    try {
+      const { key, title, content } = req.body as {
+        key?: string;
+        title?: string;
+        content?: string;
+      };
+      const safeKey = String(key || '').trim();
+      if (!safeKey || !/^[a-z0-9_-]{1,64}$/i.test(safeKey)) {
+        return res.status(400).json({ error: 'Некорректный ключ контента' });
+      }
+      const updatedContent = await upsertClubContent(
+        safeKey,
+        String(title || safeKey).trim(),
+        String(content ?? '')
+      );
+      broadcast({
+        type: 'club:content',
+        payload: { clubContent: updatedContent },
+      });
+      res.json({ clubContent: updatedContent });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || 'Ошибка сохранения контента клуба' });
     }
   });
 

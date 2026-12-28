@@ -109,6 +109,28 @@ export interface ClubContentRecord {
   content: string;
 }
 
+export interface VenuePhoto {
+  id: string;
+  url: string;
+  caption: string;
+  addedAt?: string;
+}
+
+export function parseVenueGallery(contentList: ClubContentRecord[]): VenuePhoto[] {
+  const entry = contentList.find((item) => item.key === 'malina_gallery');
+  if (!entry?.content) return [];
+  try {
+    const parsed = JSON.parse(entry.content);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (p): p is VenuePhoto =>
+        Boolean(p) && typeof p.id === 'string' && typeof p.url === 'string' && p.url.length > 0
+    );
+  } catch {
+    return [];
+  }
+}
+
 export interface BlindLevelRecord {
   id: number;
   levelOrder: number;

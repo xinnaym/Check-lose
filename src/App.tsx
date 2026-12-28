@@ -9,12 +9,14 @@ import { HomeView } from './components/HomeView.tsx';
 import { LeaderboardView } from './components/LeaderboardView.tsx';
 import { LiveTimerView } from './components/LiveTimerView.tsx';
 import { AdminView } from './components/AdminView.tsx';
+import { RulesView } from './components/RulesView.tsx';
 import { AuthModal } from './components/AuthModal.tsx';
-import { Lock, Tv, Trophy, ShieldAlert, Spade, User, LogOut } from 'lucide-react';
+import { Lock, Tv, Trophy, ShieldAlert, Spade, User, LogOut, BookOpen } from 'lucide-react';
 
-export type NavTab = 'home' | 'leaderboard' | 'live' | 'admin';
+export type NavTab = 'home' | 'rules' | 'leaderboard' | 'live' | 'admin';
 
 export const CLUB_LOGO_PATH = `${import.meta.env.BASE_URL}assets/aistudio/IMG_1509_1a4ff1a5.png`;
+export const MALINA_LOGO_PATH = `${import.meta.env.BASE_URL}assets/aistudio/7f6db59061bd2b1cd7566085245ea516_8c164507.png`;
 
 const ClubLayout: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
@@ -88,6 +90,16 @@ const ClubLayout: React.FC = () => {
               Клуб и столы
             </button>
             <button
+              onClick={() => setActiveTab('rules')}
+              className={`transition-colors whitespace-nowrap shrink-0 cursor-pointer hover:text-white ${
+                activeTab === 'rules'
+                  ? 'text-white font-semibold underline underline-offset-8 decoration-[#F97316] decoration-2'
+                  : ''
+              }`}
+            >
+              Регламент
+            </button>
+            <button
               onClick={() => setActiveTab('leaderboard')}
               className={`transition-colors whitespace-nowrap shrink-0 cursor-pointer hover:text-white ${
                 activeTab === 'leaderboard'
@@ -159,10 +171,10 @@ const ClubLayout: React.FC = () => {
         </div>
 
         {/* Mobile Segmented Navigation Bar (< 768px) */}
-        <div className="grid grid-cols-4 gap-1 border-t border-white/10 bg-[#060608]/95 px-2 py-1.5 md:hidden">
+        <div className="grid grid-cols-5 gap-1 border-t border-white/10 bg-[#060608]/95 px-1.5 py-1.5 md:hidden">
           <button
             onClick={() => setActiveTab('home')}
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[11px] font-semibold transition-all cursor-pointer ${
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[10px] font-semibold transition-all cursor-pointer ${
               activeTab === 'home'
                 ? 'glass-crimson text-white font-bold'
                 : 'text-slate-400 hover:text-white'
@@ -172,8 +184,19 @@ const ClubLayout: React.FC = () => {
             <span>Столы</span>
           </button>
           <button
+            onClick={() => setActiveTab('rules')}
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[10px] font-semibold transition-all cursor-pointer ${
+              activeTab === 'rules'
+                ? 'glass-crimson text-white font-bold'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <BookOpen className="h-3.5 w-3.5 text-[#F97316]" />
+            <span>Регламент</span>
+          </button>
+          <button
             onClick={() => setActiveTab('leaderboard')}
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[11px] font-semibold transition-all cursor-pointer ${
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[10px] font-semibold transition-all cursor-pointer ${
               activeTab === 'leaderboard'
                 ? 'glass-crimson text-white font-bold'
                 : 'text-slate-400 hover:text-white'
@@ -237,6 +260,7 @@ const ClubLayout: React.FC = () => {
         ) : (
           <>
             {activeTab === 'home' && <HomeView onNavigate={setActiveTab} />}
+            {activeTab === 'rules' && <RulesView onNavigate={setActiveTab} />}
             {activeTab === 'leaderboard' && <LeaderboardView />}
             {activeTab === 'live' && (
               <LiveTimerView onOpenAdmin={() => setActiveTab('admin')} />
@@ -262,6 +286,9 @@ const ClubLayout: React.FC = () => {
             <div className="font-display font-bold text-white">
               Покерный клуб «Чек это проигрыш» · Техасский Холдем
             </div>
+          </div>
+          <div className="text-slate-400">
+            malina · проспект Ленина, 28А/1
           </div>
         </div>
       </footer>

@@ -660,6 +660,32 @@ export async function getAllClubContent(): Promise<ClubContentRecord[]> {
   return store.clubContent;
 }
 
+export async function upsertClubContent(
+  key: string,
+  title: string,
+  content: string
+): Promise<ClubContentRecord[]> {
+  const store = loadLocalDb();
+  const existing = store.clubContent.find((item) => item.key === key);
+  if (existing) {
+    existing.title = title;
+    existing.content = content;
+  } else {
+    const nextId =
+      store.clubContent.length > 0
+        ? Math.max(...store.clubContent.map((c) => c.id)) + 1
+        : 1;
+    store.clubContent.push({
+      id: nextId,
+      key,
+      title,
+      content,
+    });
+  }
+  persistLocalDb();
+  return getAllClubContent();
+}
+
 export async function getAllBlindLevels(): Promise<BlindLevelRecord[]> {
   const store = loadLocalDb();
   return [...store.blindLevels].sort((a, b) => a.levelOrder - b.levelOrder);
