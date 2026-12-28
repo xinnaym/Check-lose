@@ -263,9 +263,6 @@ const ClubLayout: React.FC = () => {
               Покерный клуб «Чек это проигрыш» · Техасский Холдем
             </div>
           </div>
-          <p className="text-slate-400 leading-relaxed">
-            Дружеский турнирный покер: играем на фишки и очки рейтинга, а не на деньги.
-          </p>
         </div>
       </footer>
     </div>

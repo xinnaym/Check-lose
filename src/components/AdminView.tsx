@@ -84,8 +84,8 @@ export const AdminView: React.FC = () => {
 
   // New Tournament State
   const [newTitle, setNewTitle] = useState('Вечерний Холдем • Турнир #2');
-  const [newFormat, setNewFormat] = useState<TableFormat>('1_table');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const effectiveNewFormat: TableFormat = selectedIds.length > 11 ? '2_tables' : '1_table';
   const [quickPlayerName, setQuickPlayerName] = useState('');
 
   const [banReasonInput, setBanReasonInput] = useState<Record<number, string>>({});
@@ -98,7 +98,7 @@ export const AdminView: React.FC = () => {
     title: '',
     eventDate: 'Пятница • 20:00',
     format: '1 стол (до 11 мест) • Стек 25 000 • Уровни по 10 мин',
-    description: 'Спортивный рейтинговый турнир по Техасскому Холдему.',
+    description: '',
     status: 'registration',
     spotsTotal: 11,
   });
@@ -113,7 +113,6 @@ export const AdminView: React.FC = () => {
     if (eligible.length > 0 && selectedIds.length === 0) {
       const initial = eligible.slice(0, 11).map((p) => p.id);
       setSelectedIds(initial);
-      setNewFormat(initial.length > 11 ? '2_tables' : '1_table');
     }
   }, [players, selectedIds.length]);
 
@@ -323,11 +322,9 @@ export const AdminView: React.FC = () => {
       showNotice(`Игрок ${targetPlayer.name} забанен в клубе. Снимите бан ниже для допуска.`);
       return;
     }
-    setSelectedIds((prev) => {
-      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-      setNewFormat(next.length > 11 ? '2_tables' : '1_table');
-      return next;
-    });
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
   };
 
   const openCreateTableForm = () => {
@@ -336,7 +333,7 @@ export const AdminView: React.FC = () => {
       title: '',
       eventDate: 'Пятница • 20:00',
       format: '1 стол (до 11 мест) • Стек 25 000 • Уровни по 10 мин',
-      description: 'Спортивный рейтинговый турнир по Техасскому Холдему.',
+      description: '',
       status: 'registration',
       spotsTotal: 11,
     });
@@ -397,7 +394,6 @@ export const AdminView: React.FC = () => {
       .map((p) => p.id);
 
     setNewTitle(targetTable.title);
-    setNewFormat(matchedIds.length > 11 ? '2_tables' : '1_table');
     if (matchedIds.length > 0) {
       setSelectedIds(matchedIds);
       showNotice(
@@ -1063,7 +1059,7 @@ export const AdminView: React.FC = () => {
                     }
                     className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
                   >
-                    Шаблон: 1 стол (11 мест)
+                    1 стол (11 мест)
                   </button>
                   <button
                     type="button"
@@ -1076,7 +1072,7 @@ export const AdminView: React.FC = () => {
                     }
                     className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
                   >
-                    Шаблон: 2 стола (20 мест)
+                    2 стола (20 мест)
                   </button>
                 </div>
               </div>
@@ -1184,6 +1180,11 @@ export const AdminView: React.FC = () => {
                         </span>
                         <span className="font-mono-tabular font-bold text-emerald-400">
                           {approvedList.length}/{table.spotsTotal}
+                        </span>
+                        <span className="rounded bg-[#F97316]/15 px-1.5 py-0.5 font-semibold text-[#F97316]">
+                          {approvedList.length > 11
+                            ? `2 стола (${Math.ceil(approvedList.length / 2)} + ${Math.floor(approvedList.length / 2)})`
+                            : '1 стол'}
                         </span>
                       </div>
                       <h3 className="font-display text-base font-bold text-white truncate">
@@ -1453,47 +1454,15 @@ export const AdminView: React.FC = () => {
 
           <div>
             <label className="block text-xs text-slate-400">
-              Формат и шаблон очков (до 11 — 1 стол, больше 11 — 2 стола)
+              Распределение по столам
             </label>
-            <div className="glass-well mt-1.5 flex items-center gap-1 rounded-xl p-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setNewFormat('1_table');
-                  setSelectedIds(
-                    players
-                      .filter((p) => !p.isBanned)
-                      .slice(0, 11)
-                      .map((p) => p.id)
-                  );
-                }}
-                className={`flex-1 rounded-lg py-2 px-2 text-xs font-extrabold transition-all cursor-pointer ${
-                  selectedIds.length <= 11
-                    ? 'btn-crimson'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                1 стол (до 11 мест · 150 очк.)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setNewFormat('2_tables');
-                  setSelectedIds(
-                    players
-                      .filter((p) => !p.isBanned)
-                      .slice(0, 16)
-                      .map((p) => p.id)
-                  );
-                }}
-                className={`flex-1 rounded-lg py-2 px-2 text-xs font-extrabold transition-all cursor-pointer ${
-                  selectedIds.length > 11
-                    ? 'btn-crimson'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                2 стола (&gt;11 мест · 280 очк.)
-              </button>
+            <div className="glass-well mt-1.5 flex items-center justify-between rounded-xl px-4 py-2.5 text-xs font-bold">
+              <span className="text-white">
+                {selectedIds.length > 11
+                  ? `2 стола (${Math.ceil(selectedIds.length / 2)} + ${Math.floor(selectedIds.length / 2)} чел.)`
+                  : '1 стол (до 11 игроков)'}
+              </span>
+              <span className="text-[#F97316]">Автоматически</span>
             </div>
           </div>
         </div>
@@ -1501,11 +1470,11 @@ export const AdminView: React.FC = () => {
         <div className="mt-5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="text-xs font-semibold text-slate-300">
-              Отметьте участников на вечер ({selectedIds.length} выбрано ·{' '}
+              Отметьте участников ({selectedIds.length} выбрано ·{' '}
               <span className="text-[#F97316]">
                 {selectedIds.length > 11
-                  ? 'автоматически 2 стола (Шаблон B)'
-                  : '1 стол до 11 мест (11-е место: +5 очк.)'}
+                  ? 'автоматически 2 стола'
+                  : '1 стол'}
               </span>
               ):
             </div>
@@ -1557,7 +1526,7 @@ export const AdminView: React.FC = () => {
                 () =>
                   startNewTournament({
                     tournamentTitle: newTitle,
-                    tableFormat: newFormat,
+                    tableFormat: effectiveNewFormat,
                     startingStack: 25000,
                     selectedPlayerIds: selectedIds,
                     useRandomSeating: true,

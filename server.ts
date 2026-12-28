@@ -958,7 +958,7 @@ async function startServer() {
         title: title.trim(),
         eventDate: (eventDate || 'Дата уточняется').trim(),
         format: (format || '1 стол (до 11 мест) • Стек 25 000 • Уровни по 10 мин').trim(),
-        description: (description || 'Спортивный турнир по Техасскому Холдему.').trim(),
+        description: (description || '').trim(),
         status: status || 'registration',
         spotsTotal: Number(spotsTotal) || 11,
       });

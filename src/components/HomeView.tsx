@@ -9,7 +9,6 @@ import { CLUB_LOGO_PATH, NavTab } from '../App.tsx';
 import {
   ArrowRight,
   Play,
-  ShieldAlert,
   UserPlus,
   CheckCircle2,
   Users,
@@ -141,9 +140,8 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigate }) => {
             </div>
 
             <p className="max-w-xl text-sm sm:text-base leading-relaxed text-slate-300">
-              Интеллектуальный покерный клуб спортивного Техасского Холдема. Каждый вечер проводим
-              2–3 рейтинговых турнира, ведём двухмесячный отбор в Топ-10 за Финальный стол и
-              удаляем на 5 минут за чек с натсом.
+              Покерный клуб «Чек это проигрыш» — Техасский Холдем. Выбирайте стол, подавайте
+              заявку и следите за таймером игры в реальном времени.
             </p>
 
             <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 pt-1">
@@ -151,7 +149,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigate }) => {
                 onClick={() => onNavigate('live')}
                 className="btn-crimson inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-sm font-extrabold whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <span>Экран турнира (ТВ 16:9)</span>
+                <span>Экран турнира</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
 
@@ -356,7 +354,11 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigate }) => {
                     {/* Approved Seat Progress Bar */}
                     <div className="pt-1 space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-400">{item.format.split('•')[0]}</span>
+                        <span className="text-slate-400">
+                          {approvedCount > 11
+                            ? `2 стола (${Math.ceil(approvedCount / 2)} + ${Math.floor(approvedCount / 2)})`
+                            : '1 стол'}
+                        </span>
                         <span className="font-mono-tabular font-bold text-white">
                           Одобрено: {approvedCount} / {item.spotsTotal}
                         </span>
@@ -566,6 +568,59 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigate }) => {
                   <div className="glass-well rounded-2xl p-4 text-center text-xs text-slate-400">
                     Дилер ещё не одобрил ни одного игрока за этот стол.
                   </div>
+                ) : approvedList.length > 11 ? (
+                  <div className="space-y-3">
+                    <div className="text-xs font-semibold text-[#F97316]">
+                      Игроков больше 11 — разделены на 2 стола
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      {[0, 1].map((tableIdx) => {
+                        const tablePlayers = approvedList.filter((_, i) => i % 2 === tableIdx);
+                        return (
+                          <div key={`modal-table-${tableIdx + 1}`} className="space-y-2">
+                            <div className="flex items-center justify-between text-xs font-bold text-slate-300">
+                              <span>Стол {tableIdx + 1}</span>
+                              <span className="font-mono-tabular text-[#F97316]">
+                                {tablePlayers.length} чел.
+                              </span>
+                            </div>
+                            <div className="space-y-2">
+                              {tablePlayers.map((player, pIdx) => {
+                                const isMe = isMeMatch(player);
+                                return (
+                                  <div
+                                    key={`${selectedGame.id}-t${tableIdx + 1}-${player.playerId}-${player.name}`}
+                                    className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs ${
+                                      isMe
+                                        ? 'border border-[#F97316]/60 bg-[#F97316]/15 text-white'
+                                        : 'glass-well text-slate-200'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <span className="font-mono-tabular flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-black/50 text-[11px] font-bold text-[#F97316]">
+                                        {pIdx + 1}
+                                      </span>
+                                      <div className="min-w-0">
+                                        <div className="truncate font-bold">
+                                          {player.name} {isMe && <span className="text-[#F97316]">(Вы)</span>}
+                                        </div>
+                                        {player.nickname && (
+                                          <div className="truncate text-[11px] text-slate-400">
+                                            {player.nickname}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {approvedList.map((player, pIdx) => {
@@ -687,130 +742,65 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigate }) => {
         );
       })()}
 
-      {/* RULES, PENALTIES & POINTS TABLE */}
-      <section className="grid grid-cols-1 gap-6 sm:gap-8 lg:grid-cols-12">
-        {/* Left 7 Cols: Club Rules & Penalties */}
-        <div className="glass-panel space-y-5 sm:space-y-6 rounded-3xl p-5 sm:p-8 lg:col-span-7">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
-                Правила, штрафы и бан-лист
-              </h2>
-              <p className="mt-1 text-xs text-slate-400">
-                За столом запрещены оскорбления, подсказки в раздаче, показ карт и сговор
-              </p>
-            </div>
-            <ShieldAlert className="h-6 w-6 shrink-0 text-[#F97316]" />
+      {/* POINTS TABLE */}
+      <section className="glass-panel space-y-5 rounded-3xl p-5 sm:p-8">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
+              Сетка начисления очков
+            </h2>
+            <p className="mt-1 text-xs text-slate-400">
+              До 11 игроков — 1 стол, больше 11 — автоматически 2 стола
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-            <div className="glass-well rounded-2xl p-4">
-              <div className="font-mono-tabular text-lg sm:text-xl font-extrabold text-amber-400">
-                −500 фишек
-              </div>
-              <div className="mt-1 text-sm font-bold text-white">
-                Показ карт до конца раздачи
-              </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-                За вскрытие или демонстрацию карт при активных игроках в раздаче.
-              </p>
-            </div>
-
-            <div className="glass-crimson rounded-2xl p-4">
-              <div className="font-mono-tabular text-lg sm:text-xl font-extrabold text-[#F97316]">
-                Бан 5 минут
-              </div>
-              <div className="mt-1 text-sm font-bold text-white">
-                «Чек» с натсом на ривере
-              </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-200">
-                Чек с лучшей возможной комбинацией на последнем слове — удаление из-за стола на 5 минут.
-              </p>
-            </div>
-
-            <div className="glass-well rounded-2xl p-4">
-              <div className="font-mono-tabular text-lg sm:text-xl font-extrabold text-rose-400">
-                −1 000 / БАН
-              </div>
-              <div className="mt-1 text-sm font-bold text-white">
-                Сговор или грубое нарушение
-              </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-                Штраф 1 000 фишек либо дисквалификация с турнира (0 очков) и бан в клубе.
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-black/30 p-4 text-xs leading-relaxed text-slate-400">
-            <strong className="text-white">Формат клуба:</strong> В клубе «Чек это проигрыш» мы
-            играем исключительно на турнирные фишки и очки сезонного рейтинга, а не на деньги.
+          <div className="glass-well flex items-center gap-1 rounded-xl p-1 sm:w-80">
+            <button
+              onClick={() => setSelectedTemplate('1_table')}
+              className={`flex-1 rounded-lg px-2.5 py-2 text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                selectedTemplate === '1_table'
+                  ? 'btn-crimson'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              1 стол (до 11 мест)
+            </button>
+            <button
+              onClick={() => setSelectedTemplate('2_tables')}
+              className={`flex-1 rounded-lg px-2.5 py-2 text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                selectedTemplate === '2_tables'
+                  ? 'btn-crimson'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              2 стола (12–20 мест)
+            </button>
           </div>
         </div>
 
-        {/* Right 5 Cols: Points Templates A & B */}
-        <div className="glass-panel flex flex-col justify-between space-y-5 rounded-3xl p-5 sm:p-8 lg:col-span-5">
-          <div className="space-y-4">
-            <div>
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
-                Сетка начисления очков
-              </h2>
-              <p className="mt-1 text-xs text-slate-400">
-                Начисляются автоматически при нажатии «Выбыл» в пульте дилера
-              </p>
-            </div>
-
-            <div className="glass-well flex items-center gap-1 rounded-xl p-1">
-              <button
-                onClick={() => setSelectedTemplate('1_table')}
-                className={`flex-1 rounded-lg px-2.5 py-2 text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                  selectedTemplate === '1_table'
-                    ? 'btn-crimson'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                1 стол (до 11 мест)
-              </button>
-              <button
-                onClick={() => setSelectedTemplate('2_tables')}
-                className={`flex-1 rounded-lg px-2.5 py-2 text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                  selectedTemplate === '2_tables'
-                    ? 'btn-crimson'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                2 стола (12–20 мест)
-              </button>
-            </div>
-
-            {selectedTemplate === '1_table' ? (
-              <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-5 gap-2 pt-1">
-                {Object.entries(TEMPLATE_A_POINTS).map(([place, pts]) => (
-                  <div key={place} className="glass-well rounded-xl p-2.5 text-center">
-                    <div className="text-[11px] text-slate-400">#{place} место</div>
-                    <div className="font-mono-tabular mt-0.5 text-sm font-bold text-white">
-                      +{pts}
-                    </div>
-                  </div>
-                ))}
+        {selectedTemplate === '1_table' ? (
+          <div className="grid grid-cols-2 xs:grid-cols-4 sm:grid-cols-6 lg:grid-cols-11 gap-2.5">
+            {Object.entries(TEMPLATE_A_POINTS).map(([place, pts]) => (
+              <div key={place} className="glass-well rounded-xl p-3 text-center">
+                <div className="text-[11px] text-slate-400">#{place} место</div>
+                <div className="font-mono-tabular mt-0.5 text-sm font-bold text-white">
+                  +{pts}
+                </div>
               </div>
-            ) : (
-              <div className="grid grid-cols-2 xs:grid-cols-4 sm:grid-cols-5 gap-2 pt-1">
-                {Object.entries(TEMPLATE_B_POINTS).map(([place, pts]) => (
-                  <div key={place} className="glass-well rounded-xl p-2 text-center">
-                    <div className="text-[11px] text-slate-400">#{place}</div>
-                    <div className="font-mono-tabular mt-0.5 text-xs font-bold text-white">
-                      +{pts}
-                    </div>
-                  </div>
-                ))}
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 xs:grid-cols-4 sm:grid-cols-5 lg:grid-cols-10 gap-2.5">
+            {Object.entries(TEMPLATE_B_POINTS).map(([place, pts]) => (
+              <div key={place} className="glass-well rounded-xl p-2.5 text-center">
+                <div className="text-[11px] text-slate-400">#{place}</div>
+                <div className="font-mono-tabular mt-0.5 text-xs font-bold text-white">
+                  +{pts}
+                </div>
               </div>
-            )}
+            ))}
           </div>
-
-          <div className="border-t border-white/10 pt-4 text-xs text-slate-400">
-            Сезон длится 2 месяца · Топ-10 игроков по очкам выходят за Финальный стол сезона.
-          </div>
-        </div>
+        )}
       </section>
     </div>
   );

@@ -82,6 +82,15 @@ export const LiveTimerView: React.FC<LiveTimerViewProps> = ({ onOpenAdmin }) => 
       : 0;
 
   const isLowTime = liveState.remainingSeconds <= 60 && liveState.status === 'running';
+  const activeTableNumbers = Array.from(
+    new Set(liveState.activePlayers.map((p) => p.tableNumber))
+  ).sort((a, b) => a - b);
+  const displayedTableCount =
+    activeTableNumbers.length > 0
+      ? activeTableNumbers.length
+      : liveState.tableFormat === '2_tables'
+        ? 2
+        : 1;
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -111,9 +120,7 @@ export const LiveTimerView: React.FC<LiveTimerViewProps> = ({ onOpenAdmin }) => 
             ·
           </span>
           <span className="text-slate-300">
-            {liveState.tableFormat === '2_tables'
-              ? '2 стола (от 12 мест • Шаблон B • до 280 очк.)'
-              : '1 стол (до 11 мест • Шаблон A • 11-е: 5 очк.)'}
+            {displayedTableCount > 1 ? `${displayedTableCount} стола` : '1 стол'}
           </span>
           <span className="hidden md:inline" aria-hidden="true">
             ·
@@ -162,7 +169,7 @@ export const LiveTimerView: React.FC<LiveTimerViewProps> = ({ onOpenAdmin }) => 
       {(currentLevel.isBreak || nextLevel?.isBreak) && (
         <div className="glass-crimson rounded-2xl px-4 py-3.5 sm:px-6 sm:py-4 text-center">
           <div className="text-[11px] sm:text-xs font-bold tracking-wider text-orange-300">
-            ПЕРЕРЫВ В ИГРЕ · УКРУПНЕНИЕ ФИШЕК (COLOR-UP)
+            ПЕРЕРЫВ В ИГРЕ · УКРУПНЕНИЕ ФИШЕК
           </div>
           <div className="font-display mt-1 text-base sm:text-lg font-bold text-white">
             {currentLevel.isBreak
@@ -258,7 +265,7 @@ export const LiveTimerView: React.FC<LiveTimerViewProps> = ({ onOpenAdmin }) => 
                 {!nextLevel
                   ? 'Финальный'
                   : nextLevel.isBreak
-                    ? 'Перерыв (Color-Up)'
+                    ? 'Перерыв'
                     : `${nextLevel.smallBlind.toLocaleString('ru-RU')} / ${nextLevel.bigBlind.toLocaleString('ru-RU')}`}
               </div>
               <div className="mt-1.5 text-xs text-slate-400">
@@ -313,58 +320,116 @@ export const LiveTimerView: React.FC<LiveTimerViewProps> = ({ onOpenAdmin }) => 
                 <p className="text-xs text-slate-400">Активная рассадка по столам и боксам</p>
               </div>
               <span className="rounded-lg bg-white/5 px-2.5 py-1 text-xs font-semibold text-slate-300">
-                {liveState.tableFormat === '2_tables' ? '2 стола' : '1 стол'}
+                {displayedTableCount > 1 ? `${displayedTableCount} стола` : '1 стол'}
               </span>
             </div>
 
-            <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {liveState.activePlayers.map((player) => {
-                const banTimer = formatBanCountdown(player.penaltyExpiresAt);
-                const hasPenalty = Boolean(player.penaltyNote || banTimer);
-                return (
-                  <div
-                    key={player.playerId}
-                    className={`flex flex-col justify-between rounded-xl px-3.5 py-2.5 transition-all ${
-                      hasPenalty
-                        ? 'border border-[#F97316]/60 bg-[#F97316]/10'
-                        : 'glass-well'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-bold text-white">
-                          {player.name}
-                        </div>
-                        <div className="text-xs text-slate-400">
-                          Стол {player.tableNumber} · Бокс #{player.seatNumber}
-                        </div>
+            {liveState.activePlayers.length === 0 ? (
+              <div className="mt-4 py-6 text-center text-xs text-slate-400">
+                Турнир завершён. Все места распределены.
+              </div>
+            ) : activeTableNumbers.length > 1 ? (
+              <div className="mt-4 space-y-4">
+                {activeTableNumbers.map((tableNum) => {
+                  const tablePlayers = liveState.activePlayers.filter(
+                    (p) => p.tableNumber === tableNum
+                  );
+                  return (
+                    <div key={`live-table-${tableNum}`} className="space-y-2.5">
+                      <div className="flex items-center justify-between text-xs font-bold text-slate-300">
+                        <span>Стол {tableNum}</span>
+                        <span className="font-mono-tabular text-[#F97316]">
+                          {tablePlayers.length} чел.
+                        </span>
                       </div>
-
-                      <span className="font-mono-tabular shrink-0 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-xs font-bold text-slate-300">
-                        #{player.seatNumber}
-                      </span>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        {tablePlayers.map((player) => {
+                          const banTimer = formatBanCountdown(player.penaltyExpiresAt);
+                          const hasPenalty = Boolean(player.penaltyNote || banTimer);
+                          return (
+                            <div
+                              key={player.playerId}
+                              className={`flex flex-col justify-between rounded-xl px-3.5 py-2.5 transition-all ${
+                                hasPenalty
+                                  ? 'border border-[#F97316]/60 bg-[#F97316]/10'
+                                  : 'glass-well'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="truncate text-sm font-bold text-white">
+                                    {player.name}
+                                  </div>
+                                  <div className="text-xs text-slate-400">
+                                    Бокс #{player.seatNumber}
+                                  </div>
+                                </div>
+                                <span className="font-mono-tabular shrink-0 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-xs font-bold text-slate-300">
+                                  #{player.seatNumber}
+                                </span>
+                              </div>
+                              {hasPenalty && (
+                                <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#F97316]/30 pt-1.5 text-[11px] font-bold text-[#F97316]">
+                                  <span className="truncate">{player.penaltyNote || 'Штраф дилера'}</span>
+                                  {banTimer && (
+                                    <span className="font-mono-tabular shrink-0 rounded bg-[#F97316] px-1.5 py-0.5 text-[10px] font-extrabold text-black">
+                                      БАН {banTimer}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {liveState.activePlayers.map((player) => {
+                  const banTimer = formatBanCountdown(player.penaltyExpiresAt);
+                  const hasPenalty = Boolean(player.penaltyNote || banTimer);
+                  return (
+                    <div
+                      key={player.playerId}
+                      className={`flex flex-col justify-between rounded-xl px-3.5 py-2.5 transition-all ${
+                        hasPenalty
+                          ? 'border border-[#F97316]/60 bg-[#F97316]/10'
+                          : 'glass-well'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-bold text-white">
+                            {player.name}
+                          </div>
+                          <div className="text-xs text-slate-400">
+                            Стол {player.tableNumber} · Бокс #{player.seatNumber}
+                          </div>
+                        </div>
 
-                    {hasPenalty && (
-                      <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#F97316]/30 pt-1.5 text-[11px] font-bold text-[#F97316]">
-                        <span className="truncate">{player.penaltyNote || 'Штраф дилера'}</span>
-                        {banTimer && (
-                          <span className="font-mono-tabular shrink-0 rounded bg-[#F97316] px-1.5 py-0.5 text-[10px] font-extrabold text-black">
-                            БАН {banTimer}
-                          </span>
-                        )}
+                        <span className="font-mono-tabular shrink-0 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-xs font-bold text-slate-300">
+                          #{player.seatNumber}
+                        </span>
                       </div>
-                    )}
-                  </div>
-                );
-              })}
 
-              {liveState.activePlayers.length === 0 && (
-                <div className="col-span-full py-6 text-center text-xs text-slate-400">
-                  Турнир завершён. Все места распределены.
-                </div>
-              )}
-            </div>
+                      {hasPenalty && (
+                        <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#F97316]/30 pt-1.5 text-[11px] font-bold text-[#F97316]">
+                          <span className="truncate">{player.penaltyNote || 'Штраф дилера'}</span>
+                          {banTimer && (
+                            <span className="font-mono-tabular shrink-0 rounded bg-[#F97316] px-1.5 py-0.5 text-[10px] font-extrabold text-black">
+                              БАН {banTimer}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Live Elimination Feed */}

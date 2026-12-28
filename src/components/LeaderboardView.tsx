@@ -32,13 +32,13 @@ export const LeaderboardView: React.FC = () => {
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F97316]">
             <Trophy className="h-3.5 w-3.5" />
-            <span>СЕЗОННЫЙ РЕЙТИНГ (2 МЕСЯЦА) · ОТБОР В ТОП-10</span>
+            <span>РЕЙТИНГ · ОТБОР В ТОП-10</span>
           </div>
           <h1 className="font-display text-2xl font-extrabold text-white sm:text-4xl">
             Гонка за «Финальный стол»
           </h1>
           <p className="text-xs sm:text-sm text-slate-400">
-            Первые 10 игроков по итогам двухмесячного сезона проходят за главный Финальный стол клуба.
+            Топ-10 игроков проходят за Финальный стол клуба.
           </p>
         </div>
 
