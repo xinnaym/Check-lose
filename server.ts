@@ -497,8 +497,17 @@ async function startServer() {
 
   app.post('/api/admin/live/control', requireDealerAuth, async (req, res) => {
     try {
-      const { action } = req.body as {
-        action: 'start' | 'pause' | 'next_level' | 'prev_level' | 'reset_level' | 'add_minute';
+      const { action, minutes, applyToAllLevels } = req.body as {
+        action:
+          | 'start'
+          | 'pause'
+          | 'next_level'
+          | 'prev_level'
+          | 'reset_level'
+          | 'add_minute'
+          | 'set_minutes';
+        minutes?: number;
+        applyToAllLevels?: boolean;
       };
 
       const currentLvl = cachedBlindLevels[liveState.currentLevelIndex] || DEFAULT_BLIND_LEVELS[0];
@@ -549,6 +558,25 @@ async function startServer() {
           liveState.timerEndsAt =
             liveState.status === 'running' ? now + liveState.remainingSeconds * 1000 : null;
           break;
+        case 'set_minutes': {
+          const parsedMinutes = Number(minutes);
+          if (!Number.isFinite(parsedMinutes) || parsedMinutes < 1 || parsedMinutes > 180) {
+            return res.status(400).json({ error: 'Укажите время в минутах от 1 до 180' });
+          }
+          const nextSeconds = Math.round(parsedMinutes * 60);
+          if (applyToAllLevels) {
+            const updatedLevels = cachedBlindLevels.map((lvl) =>
+              lvl.isBreak ? lvl : { ...lvl, durationSeconds: nextSeconds }
+            );
+            cachedBlindLevels = await replaceAllBlindLevels(
+              updatedLevels.map(({ id: _id, ...rest }) => rest)
+            );
+          }
+          liveState.remainingSeconds = nextSeconds;
+          liveState.timerEndsAt =
+            liveState.status === 'running' ? now + liveState.remainingSeconds * 1000 : null;
+          break;
+        }
       }
 
       liveState.lastUpdated = now;
@@ -559,7 +587,7 @@ async function startServer() {
         payload: { liveState, blindLevels: cachedBlindLevels },
       });
 
-      res.json({ liveState });
+      res.json({ liveState, blindLevels: cachedBlindLevels });
     } catch (error: any) {
       console.error('Failed to control live timer:', error);
       res.status(500).json({ error: error.message || 'Ошибка управления таймером' });

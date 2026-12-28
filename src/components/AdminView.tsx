@@ -87,6 +87,7 @@ export const AdminView: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const effectiveNewFormat: TableFormat = selectedIds.length > 11 ? '2_tables' : '1_table';
   const [quickPlayerName, setQuickPlayerName] = useState('');
+  const [customMinutesInput, setCustomMinutesInput] = useState('10');
 
   const [banReasonInput, setBanReasonInput] = useState<Record<number, string>>({});
 
@@ -115,6 +116,14 @@ export const AdminView: React.FC = () => {
       setSelectedIds(initial);
     }
   }, [players, selectedIds.length]);
+
+  useEffect(() => {
+    const idx = liveState?.currentLevelIndex ?? 0;
+    const lvl = blindLevels[idx];
+    if (lvl && lvl.durationSeconds > 0) {
+      setCustomMinutesInput(String(Math.max(1, Math.round(lvl.durationSeconds / 60))));
+    }
+  }, [liveState?.currentLevelIndex, blindLevels]);
 
   const matchesNameOrSurname = (fullName: string, nickname: string, query: string) => {
     const q = query.trim().toLowerCase();
@@ -522,11 +531,75 @@ export const AdminView: React.FC = () => {
                 className="btn-glass flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 rounded-xl px-3 py-2.5 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                <span>10:00</span>
+                <span>{formatClock(currentLevel?.durationSeconds || 600)}</span>
               </button>
             </div>
           </div>
         </div>
+
+        {/* Custom Timer Duration in Minutes */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const parsed = Number(customMinutesInput);
+            if (!Number.isFinite(parsed) || parsed < 1 || parsed > 180) {
+              showNotice('Введите время от 1 до 180 минут');
+              return;
+            }
+            run(
+              () => controlTimer('set_minutes', { minutes: parsed, applyToAllLevels: false }),
+              `Таймер установлен на ${Math.round(parsed)} мин`
+            );
+          }}
+          className="mt-5 flex flex-col gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
+            <Clock className="h-4 w-4 shrink-0 text-[#F97316]" />
+            <label htmlFor="dealer-timer-minutes">Время игры (в минутах):</label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              id="dealer-timer-minutes"
+              type="number"
+              min={1}
+              max={180}
+              step={1}
+              value={customMinutesInput}
+              onChange={(e) => setCustomMinutesInput(e.target.value)}
+              placeholder="10"
+              className="glass-well font-mono-tabular w-24 rounded-xl px-3.5 py-2 text-center text-sm font-bold text-white focus:border-[#F97316] focus:outline-none"
+            />
+            <span className="text-xs text-slate-400">мин</span>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="btn-crimson rounded-xl px-4 py-2 text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
+            >
+              Задать таймер
+            </button>
+
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                const parsed = Number(customMinutesInput);
+                if (!Number.isFinite(parsed) || parsed < 1 || parsed > 180) {
+                  showNotice('Введите время от 1 до 180 минут');
+                  return;
+                }
+                run(
+                  () => controlTimer('set_minutes', { minutes: parsed, applyToAllLevels: true }),
+                  `Для всех уровней установлено ${Math.round(parsed)} мин`
+                );
+              }}
+              className="btn-glass rounded-xl px-3.5 py-2 text-xs font-bold text-slate-200 hover:text-white whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
+            >
+              На все уровни
+            </button>
+          </div>
+        </form>
       </div>
 
       {/* 2. ACTIVE PLAYERS, SEARCH BY NAME/SURNAME, ONE-CLICK ELIMINATION & TABLE PENALTIES */}

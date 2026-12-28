@@ -274,8 +274,8 @@ export const LiveTimerView: React.FC<LiveTimerViewProps> = ({ onOpenAdmin }) => 
                   : nextLevel.isBreak
                     ? nextLevel.breakTitle
                     : nextLevel.ante > 0
-                      ? `Анте: ${nextLevel.ante.toLocaleString('ru-RU')} · 10 мин`
-                      : 'Без анте · 10 мин'}
+                      ? `Анте: ${nextLevel.ante.toLocaleString('ru-RU')} · ${Math.max(1, Math.round(nextLevel.durationSeconds / 60))} мин`
+                      : `Без анте · ${Math.max(1, Math.round(nextLevel.durationSeconds / 60))} мин`}
               </div>
             </div>
           </div>

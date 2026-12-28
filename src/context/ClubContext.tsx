@@ -268,7 +268,17 @@ interface ClubContextValue {
     playerName?: string
   ) => Promise<void>;
   refreshAll: () => Promise<void>;
-  controlTimer: (action: 'start' | 'pause' | 'next_level' | 'prev_level' | 'reset_level' | 'add_minute') => Promise<void>;
+  controlTimer: (
+    action:
+      | 'start'
+      | 'pause'
+      | 'next_level'
+      | 'prev_level'
+      | 'reset_level'
+      | 'add_minute'
+      | 'set_minutes',
+    options?: { minutes?: number; applyToAllLevels?: boolean }
+  ) => Promise<void>;
   eliminatePlayer: (playerId: number) => Promise<void>;
   undoLastElimination: () => Promise<void>;
   issuePenalty: (playerId: number, penaltyType: PenaltyType, banInClub?: boolean) => Promise<void>;
@@ -1133,17 +1143,51 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const controlTimer = async (
-    action: 'start' | 'pause' | 'next_level' | 'prev_level' | 'reset_level' | 'add_minute'
+    action:
+      | 'start'
+      | 'pause'
+      | 'next_level'
+      | 'prev_level'
+      | 'reset_level'
+      | 'add_minute'
+      | 'set_minutes',
+    options?: { minutes?: number; applyToAllLevels?: boolean }
   ) => {
     if (serverAvailableRef.current) {
       const data = await apiCall('/api/admin/live/control', {
         method: 'POST',
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({ action, ...(options || {}) }),
       });
       if (data?.liveState) {
         setLiveState(data.liveState);
+        if (Array.isArray(data.blindLevels) && data.blindLevels.length > 0) {
+          setBlindLevels(data.blindLevels);
+        }
         return;
       }
+    }
+
+    if (action === 'set_minutes') {
+      const parsedMinutes = Number(options?.minutes);
+      if (!Number.isFinite(parsedMinutes) || parsedMinutes < 1 || parsedMinutes > 180) {
+        throw new Error('Укажите время в минутах от 1 до 180');
+      }
+      const nextSeconds = Math.round(parsedMinutes * 60);
+      if (options?.applyToAllLevels) {
+        setBlindLevels((prev) =>
+          prev.map((lvl) => (lvl.isBreak ? lvl : { ...lvl, durationSeconds: nextSeconds }))
+        );
+      }
+      setLiveState((prev) => {
+        const now = Date.now();
+        return {
+          ...prev,
+          remainingSeconds: nextSeconds,
+          timerEndsAt: prev.status === 'running' ? now + nextSeconds * 1000 : null,
+          lastUpdated: now,
+        };
+      });
+      return;
     }
 
     setLiveState((prev) => {
