@@ -212,7 +212,6 @@ export const RulesView: React.FC<RulesViewProps> = ({ onNavigate }) => {
               <tr className="border-b border-white/15 text-xs text-slate-400">
                 <th className="py-2.5 pr-4 font-medium">Уровень</th>
                 <th className="py-2.5 pr-4 font-medium">Блайнды</th>
-                <th className="py-2.5 pr-4 font-medium">Анте</th>
                 <th className="py-2.5 text-right font-medium">Время</th>
               </tr>
             </thead>
@@ -229,13 +228,6 @@ export const RulesView: React.FC<RulesViewProps> = ({ onNavigate }) => {
                     {lvl.isBreak
                       ? lvl.breakTitle || 'Перерыв на укрупнение'
                       : `${lvl.smallBlind.toLocaleString('ru-RU')} / ${lvl.bigBlind.toLocaleString('ru-RU')}`}
-                  </td>
-                  <td className="py-2.5 pr-4 font-mono-tabular text-slate-400 whitespace-nowrap">
-                    {lvl.isBreak
-                      ? '—'
-                      : lvl.ante > 0
-                        ? lvl.ante.toLocaleString('ru-RU')
-                        : '—'}
                   </td>
                   <td className="py-2.5 text-right font-mono-tabular whitespace-nowrap">
                     {Math.max(1, Math.round(lvl.durationSeconds / 60))} мин

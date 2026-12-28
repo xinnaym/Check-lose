@@ -9,7 +9,6 @@ interface EditableLevel {
   breakTitle: string;
   smallBlind: number;
   bigBlind: number;
-  ante: number;
   minutes: number;
 }
 
@@ -30,7 +29,6 @@ export const BlindEditor: React.FC<BlindEditorProps> = ({ onNotice }) => {
       breakTitle: lvl.breakTitle || '',
       smallBlind: lvl.smallBlind,
       bigBlind: lvl.bigBlind,
-      ante: lvl.ante,
       minutes: Math.max(1, Math.round((lvl.durationSeconds || 600) / 60)),
     }));
 
@@ -79,7 +77,6 @@ export const BlindEditor: React.FC<BlindEditorProps> = ({ onNotice }) => {
         breakTitle: '',
         smallBlind: nextSB,
         bigBlind: nextBB,
-        ante: lastGame?.ante ? nextBB : 0,
         minutes: lastGame?.minutes || 10,
       },
     ]);
@@ -95,7 +92,6 @@ export const BlindEditor: React.FC<BlindEditorProps> = ({ onNotice }) => {
         breakTitle: 'Перерыв',
         smallBlind: 0,
         bigBlind: 0,
-        ante: 0,
         minutes: 5,
       },
     ]);
@@ -116,7 +112,7 @@ export const BlindEditor: React.FC<BlindEditorProps> = ({ onNotice }) => {
         breakTitle: r.isBreak ? (r.breakTitle.trim() || 'Перерыв') : '',
         smallBlind: r.isBreak ? 0 : Math.max(0, Math.round(Number(r.smallBlind) || 0)),
         bigBlind: r.isBreak ? 0 : Math.max(0, Math.round(Number(r.bigBlind) || 0)),
-        ante: r.isBreak ? 0 : Math.max(0, Math.round(Number(r.ante) || 0)),
+        ante: 0,
         durationSeconds: Math.max(1, Math.min(180, Math.round(Number(r.minutes) || 10))) * 60,
       }));
       await saveBlindLevels(payload);
@@ -139,7 +135,7 @@ export const BlindEditor: React.FC<BlindEditorProps> = ({ onNotice }) => {
             Структура блайндов ({rows.length})
           </h2>
           <p className="mt-1 text-xs text-slate-400">
-            Меняйте уровни, анте, длительность и перерывы — изменения сразу попадут в таймер и регламент
+            Меняйте уровни, длительность и перерывы — изменения сразу попадут в таймер и регламент
           </p>
         </div>
 
@@ -193,11 +189,10 @@ export const BlindEditor: React.FC<BlindEditorProps> = ({ onNotice }) => {
       <div className="max-h-[460px] overflow-y-auto overflow-x-auto pr-1">
         <div className="min-w-[640px] space-y-2">
           <div className="grid grid-cols-12 gap-2 px-3 pb-1 text-[11px] font-medium text-slate-400">
-            <div className="col-span-2">Уровень</div>
+            <div className="col-span-3">Уровень</div>
             <div className="col-span-2">Малый (SB)</div>
             <div className="col-span-2">Большой (BB)</div>
-            <div className="col-span-2">Анте</div>
-            <div className="col-span-1 text-center">Мин</div>
+            <div className="col-span-2 text-center">Мин</div>
             <div className="col-span-3 text-right">Действия</div>
           </div>
 
@@ -212,12 +207,12 @@ export const BlindEditor: React.FC<BlindEditorProps> = ({ onNotice }) => {
                     : 'glass-well'
                 }`}
               >
-                <div className="col-span-2 flex items-center gap-2 text-xs font-bold text-white min-w-0">
+                <div className="col-span-3 flex items-center gap-2 text-xs font-bold text-white min-w-0">
                   <span className={row.isBreak ? 'text-[#F97316]' : 'text-white'}>{label}</span>
                 </div>
 
                 {row.isBreak ? (
-                  <div className="col-span-6">
+                  <div className="col-span-4">
                     <input
                       type="text"
                       value={row.breakTitle}
@@ -250,21 +245,10 @@ export const BlindEditor: React.FC<BlindEditorProps> = ({ onNotice }) => {
                         className="font-mono-tabular w-full rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs text-white focus:border-[#F97316] focus:outline-none"
                       />
                     </div>
-                    <div className="col-span-2">
-                      <input
-                        type="number"
-                        min={0}
-                        value={row.ante}
-                        onChange={(e) =>
-                          updateRow(row.tempId, { ante: Number(e.target.value) || 0 })
-                        }
-                        className="font-mono-tabular w-full rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs text-white focus:border-[#F97316] focus:outline-none"
-                      />
-                    </div>
                   </>
                 )}
 
-                <div className="col-span-1">
+                <div className="col-span-2">
                   <input
                     type="number"
                     min={1}

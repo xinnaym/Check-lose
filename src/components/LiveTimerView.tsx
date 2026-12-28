@@ -253,9 +253,7 @@ export const LiveTimerView: React.FC<LiveTimerViewProps> = ({ onOpenAdmin }) => 
                   : `${currentLevel.smallBlind.toLocaleString('ru-RU')} / ${currentLevel.bigBlind.toLocaleString('ru-RU')}`}
               </div>
               <div className="font-mono-tabular mt-1.5 text-xs text-orange-100/80">
-                {currentLevel.ante > 0
-                  ? `Анте (BB): ${currentLevel.ante.toLocaleString('ru-RU')}`
-                  : 'Без анте'}
+                {`${Math.max(1, Math.round(currentLevel.durationSeconds / 60))} мин`}
               </div>
             </div>
 
@@ -273,9 +271,7 @@ export const LiveTimerView: React.FC<LiveTimerViewProps> = ({ onOpenAdmin }) => 
                   ? '40 000 / 50 000'
                   : nextLevel.isBreak
                     ? nextLevel.breakTitle
-                    : nextLevel.ante > 0
-                      ? `Анте: ${nextLevel.ante.toLocaleString('ru-RU')} · ${Math.max(1, Math.round(nextLevel.durationSeconds / 60))} мин`
-                      : `Без анте · ${Math.max(1, Math.round(nextLevel.durationSeconds / 60))} мин`}
+                    : `${Math.max(1, Math.round(nextLevel.durationSeconds / 60))} мин`}
               </div>
             </div>
           </div>
