@@ -112,8 +112,8 @@ export const LiveTimerView: React.FC<LiveTimerViewProps> = ({ onOpenAdmin }) => 
           </span>
           <span className="text-slate-300">
             {liveState.tableFormat === '2_tables'
-              ? '2 стола (Шаблон B • до 280 очк.)'
-              : '1 стол (Шаблон A • до 150 очк.)'}
+              ? '2 стола (от 12 мест • Шаблон B • до 280 очк.)'
+              : '1 стол (до 11 мест • Шаблон A • 11-е: 5 очк.)'}
           </span>
           <span className="hidden md:inline" aria-hidden="true">
             ·

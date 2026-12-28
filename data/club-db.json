@@ -210,34 +210,37 @@
       "id": 1,
       "title": "Турнир #1 • Вечерний Разгон (1 стол)",
       "eventDate": "Пятница • 19:00",
-      "format": "1 стол (10 мест) • Стек 25 000 • Уровни по 10 мин",
-      "description": "Открывающий турнир игрового вечера по правилам спортивного Техасского Холдема. Начисление очков по Шаблону A (1 место — 150 очков).",
+      "format": "1 стол (до 11 мест) • Стек 25 000 • Уровни по 10 мин",
+      "description": "Открывающий турнир игрового вечера по правилам спортивного Техасского Холдема. Начисление очков по Шаблону A (1 место — 150 очков, 11 место — 5 очков).",
       "status": "registration",
-      "spotsTotal": 10,
+      "spotsTotal": 11,
       "spotsTaken": 6,
-      "registeredPlayersJson": "[{\"playerId\":1,\"name\":\"Илья Лекалин\",\"nickname\":\"Shark_IL\"},{\"playerId\":2,\"name\":\"Дмитрий Воронов\",\"nickname\":\"Raven\"},{\"playerId\":3,\"name\":\"Александр Соколов\",\"nickname\":\"Falcon\"},{\"playerId\":4,\"name\":\"Максим Волков\",\"nickname\":\"GreyWolf\"},{\"playerId\":5,\"name\":\"Илья Морозов\",\"nickname\":\"Frost\"},{\"playerId\":6,\"name\":\"Евгений Козлов\",\"nickname\":\"Architect\"}]"
+      "registeredPlayersJson": "[{\"playerId\":1,\"name\":\"Илья Лекалин\",\"nickname\":\"Shark_IL\"},{\"playerId\":2,\"name\":\"Дмитрий Воронов\",\"nickname\":\"Raven\"},{\"playerId\":3,\"name\":\"Александр Соколов\",\"nickname\":\"Falcon\"},{\"playerId\":4,\"name\":\"Максим Волков\",\"nickname\":\"GreyWolf\"},{\"playerId\":5,\"name\":\"Илья Морозов\",\"nickname\":\"Frost\"},{\"playerId\":6,\"name\":\"Евгений Козлов\",\"nickname\":\"Architect\"}]",
+      "pendingPlayersJson": "[]"
     },
     {
       "id": 2,
       "title": "Турнир #2 • Главное Событие Вечера (2 стола)",
       "eventDate": "Пятница • 21:15",
-      "format": "2 стола (18–20 мест) • Стек 25 000 • Уровни по 10 мин",
-      "description": "Основной рейтинговый турнир вечера с объединением в финальный стол. Повышенная сетка очков по Шаблону B (1 место — 280 очков).",
+      "format": "2 стола (от 12 до 20 мест) • Стек 25 000 • Уровни по 10 мин",
+      "description": "Основной рейтинговый турнир вечера (>11 игроков — 2 стола) с объединением в финальный стол. Повышенная сетка очков по Шаблону B (1 место — 280 очков).",
       "status": "registration",
       "spotsTotal": 20,
       "spotsTaken": 8,
-      "registeredPlayersJson": "[{\"playerId\":1,\"name\":\"Илья Лекалин\",\"nickname\":\"Shark_IL\"},{\"playerId\":2,\"name\":\"Дмитрий Воронов\",\"nickname\":\"Raven\"},{\"playerId\":3,\"name\":\"Александр Соколов\",\"nickname\":\"Falcon\"},{\"playerId\":4,\"name\":\"Максим Волков\",\"nickname\":\"GreyWolf\"},{\"playerId\":7,\"name\":\"Роман Лебедев\",\"nickname\":\"CheckRaise\"},{\"playerId\":8,\"name\":\"Сергей Новиков\",\"nickname\":\"Novik\"},{\"playerId\":9,\"name\":\"Кирилл Павлов\",\"nickname\":\"K_Ace\"},{\"playerId\":10,\"name\":\"Никита Семёнов\",\"nickname\":\"AllIn_Nik\"}]"
+      "registeredPlayersJson": "[{\"playerId\":1,\"name\":\"Илья Лекалин\",\"nickname\":\"Shark_IL\"},{\"playerId\":2,\"name\":\"Дмитрий Воронов\",\"nickname\":\"Raven\"},{\"playerId\":3,\"name\":\"Александр Соколов\",\"nickname\":\"Falcon\"},{\"playerId\":4,\"name\":\"Максим Волков\",\"nickname\":\"GreyWolf\"},{\"playerId\":7,\"name\":\"Роман Лебедев\",\"nickname\":\"CheckRaise\"},{\"playerId\":8,\"name\":\"Сергей Новиков\",\"nickname\":\"Novik\"},{\"playerId\":9,\"name\":\"Кирилл Павлов\",\"nickname\":\"K_Ace\"},{\"playerId\":10,\"name\":\"Никита Семёнов\",\"nickname\":\"AllIn_Nik\"}]",
+      "pendingPlayersJson": "[]"
     },
     {
       "id": 3,
       "title": "Турнир #3 • Ночной Финал «Чек это проигрыш»",
       "eventDate": "Пятница • 23:30",
-      "format": "1 стол (10 мест) • Стек 25 000 • Уровни по 10 мин",
-      "description": "Заключительный динамичный турнир вечера для самых стойких стратегов клуба. Начисление очков в сезонный рейтинг по Шаблону A.",
+      "format": "1 стол (до 11 мест) • Стек 25 000 • Уровни по 10 мин",
+      "description": "Заключительный динамичный турнир вечера для самых стойких стратегов клуба. Начисление очков в сезонный рейтинг по Шаблону A (11 место — 5 очков).",
       "status": "upcoming",
-      "spotsTotal": 10,
+      "spotsTotal": 11,
       "spotsTaken": 4,
-      "registeredPlayersJson": "[{\"playerId\":1,\"name\":\"Илья Лекалин\",\"nickname\":\"Shark_IL\"},{\"playerId\":5,\"name\":\"Илья Морозов\",\"nickname\":\"Frost\"},{\"playerId\":7,\"name\":\"Роман Лебедев\",\"nickname\":\"CheckRaise\"},{\"playerId\":11,\"name\":\"Андрей Голубев\",\"nickname\":\"Vegas\"}]"
+      "registeredPlayersJson": "[{\"playerId\":1,\"name\":\"Илья Лекалин\",\"nickname\":\"Shark_IL\"},{\"playerId\":5,\"name\":\"Илья Морозов\",\"nickname\":\"Frost\"},{\"playerId\":7,\"name\":\"Роман Лебедев\",\"nickname\":\"CheckRaise\"},{\"playerId\":11,\"name\":\"Андрей Голубев\",\"nickname\":\"Vegas\"}]",
+      "pendingPlayersJson": "[]"
     }
   ],
   "blindLevels": [

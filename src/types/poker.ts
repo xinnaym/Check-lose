@@ -16,6 +16,7 @@ export interface TableRegisteredPlayer {
   playerId: number;
   name: string;
   nickname: string;
+  requestedAt?: string;
 }
 
 export const TEMPLATE_A_POINTS: Record<number, number> = {
@@ -29,6 +30,7 @@ export const TEMPLATE_A_POINTS: Record<number, number> = {
   8: 20,
   9: 15,
   10: 10,
+  11: 5,
 };
 
 export const TEMPLATE_B_POINTS: Record<number, number> = {
@@ -56,7 +58,7 @@ export const TEMPLATE_B_POINTS: Record<number, number> = {
 
 export function calculatePointsForPlace(format: TableFormat, place: number): number {
   if (format === '1_table') {
-    return TEMPLATE_A_POINTS[place] ?? 10;
+    return TEMPLATE_A_POINTS[place] ?? 5;
   }
   return TEMPLATE_B_POINTS[place] ?? 15;
 }
@@ -87,6 +89,7 @@ export interface AnnouncementRecord {
   spotsTotal: number;
   spotsTaken: number;
   registeredPlayersJson: string;
+  pendingPlayersJson?: string;
 }
 
 export function parseRegisteredPlayers(jsonStr?: string): TableRegisteredPlayer[] {
@@ -166,6 +169,7 @@ export interface LiveTournamentState {
   status: 'idle' | 'running' | 'paused' | 'completed';
   currentLevelIndex: number; // index into blindLevels array
   remainingSeconds: number;
+  timerEndsAt?: number | null;
   totalInitialPlayers: number;
   activePlayers: ActiveTournamentPlayer[];
   eliminatedPlayers: TournamentResultEntry[];

@@ -70,10 +70,10 @@ const INITIAL_ANNOUNCEMENTS: AnnouncementRecord[] = [
     id: 1,
     title: 'Турнир #1 • Вечерний Разгон (1 стол)',
     eventDate: 'Пятница • 19:00',
-    format: '1 стол (10 мест) • Стек 25 000 • Уровни по 10 мин',
-    description: 'Открывающий турнир игрового вечера по правилам спортивного Техасского Холдема. Начисление очков по Шаблону A (1 место — 150 очков).',
+    format: '1 стол (до 11 мест) • Стек 25 000 • Уровни по 10 мин',
+    description: 'Открывающий турнир игрового вечера по правилам спортивного Техасского Холдема. Начисление очков по Шаблону A (1 место — 150 очков, 11 место — 5 очков).',
     status: 'registration',
-    spotsTotal: 10,
+    spotsTotal: 11,
     spotsTaken: 6,
     registeredPlayersJson: JSON.stringify([
       { playerId: 1, name: 'Илья Лекалин', nickname: 'Shark_IL' },
@@ -88,8 +88,8 @@ const INITIAL_ANNOUNCEMENTS: AnnouncementRecord[] = [
     id: 2,
     title: 'Турнир #2 • Главное Событие Вечера (2 стола)',
     eventDate: 'Пятница • 21:15',
-    format: '2 стола (18–20 мест) • Стек 25 000 • Уровни по 10 мин',
-    description: 'Основной рейтинговый турнир вечера с объединением в финальный стол. Повышенная сетка очков по Шаблону B (1 место — 280 очков).',
+    format: '2 стола (от 12 до 20 мест) • Стек 25 000 • Уровни по 10 мин',
+    description: 'Основной рейтинговый турнир вечера (>11 игроков — 2 стола) с объединением в финальный стол. Повышенная сетка очков по Шаблону B (1 место — 280 очков).',
     status: 'registration',
     spotsTotal: 20,
     spotsTaken: 8,
@@ -108,10 +108,10 @@ const INITIAL_ANNOUNCEMENTS: AnnouncementRecord[] = [
     id: 3,
     title: 'Турнир #3 • Ночной Финал «Чек это проигрыш»',
     eventDate: 'Пятница • 23:30',
-    format: '1 стол (10 мест) • Стек 25 000 • Уровни по 10 мин',
-    description: 'Заключительный динамичный турнир вечера для самых стойких стратегов клуба. Начисление очков в сезонный рейтинг по Шаблону A.',
+    format: '1 стол (до 11 мест) • Стек 25 000 • Уровни по 10 мин',
+    description: 'Заключительный динамичный турнир вечера для самых стойких стратегов клуба. Начисление очков в сезонный рейтинг по Шаблону A (11 место — 5 очков).',
     status: 'upcoming',
-    spotsTotal: 10,
+    spotsTotal: 11,
     spotsTaken: 4,
     registeredPlayersJson: JSON.stringify([
       { playerId: 1, name: 'Илья Лекалин', nickname: 'Shark_IL' },
@@ -213,6 +213,15 @@ function saveStoredStaticUsers(list: StoredStaticUser[]) {
   }
 }
 
+export interface TableFormData {
+  title: string;
+  eventDate: string;
+  format: string;
+  description: string;
+  status: string;
+  spotsTotal: number;
+}
+
 interface ClubContextValue {
   players: PlayerRecord[];
   announcements: AnnouncementRecord[];
@@ -239,6 +248,25 @@ interface ClubContextValue {
   }) => Promise<UserAccount>;
   logoutUser: () => void;
   toggleTableRegistration: (announcementId: number) => Promise<boolean>;
+  applyToTable: (announcementId: number) => Promise<'pending' | 'cancelled'>;
+  createTable: (data: TableFormData) => Promise<AnnouncementRecord>;
+  updateTable: (id: number, data: Partial<TableFormData>) => Promise<AnnouncementRecord | null>;
+  deleteTable: (id: number) => Promise<void>;
+  approveTableApplication: (
+    announcementId: number,
+    playerId: number,
+    playerName?: string
+  ) => Promise<void>;
+  rejectTableApplication: (
+    announcementId: number,
+    playerId: number,
+    playerName?: string
+  ) => Promise<void>;
+  removeApprovedPlayerFromTable: (
+    announcementId: number,
+    playerId: number,
+    playerName?: string
+  ) => Promise<void>;
   refreshAll: () => Promise<void>;
   controlTimer: (action: 'start' | 'pause' | 'next_level' | 'prev_level' | 'reset_level' | 'add_minute') => Promise<void>;
   eliminatePlayer: (playerId: number) => Promise<void>;
@@ -282,14 +310,20 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const saved = localStorage.getItem(STATIC_STATE_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.announcements) && parsed.announcements.length > 0) {
-          return parsed.announcements;
+        if (Array.isArray(parsed.announcements)) {
+          return parsed.announcements.map((a: AnnouncementRecord) => ({
+            ...a,
+            pendingPlayersJson: a.pendingPlayersJson ?? '[]',
+          }));
         }
       }
     } catch {
       // ignore
     }
-    return INITIAL_ANNOUNCEMENTS;
+    return INITIAL_ANNOUNCEMENTS.map((a) => ({
+      ...a,
+      pendingPlayersJson: a.pendingPlayersJson ?? '[]',
+    }));
   });
 
   const [clubContent, setClubContent] = useState<ClubContentRecord[]>([]);
@@ -336,6 +370,9 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isDealerAuthorized = currentUser?.role === 'dealer';
 
   const serverAvailableRef = useRef<boolean>(false);
+  const bootstrapDoneRef = useRef<boolean>(false);
+  const isRemoteSyncRef = useRef<boolean>(false);
+  const isPassiveTickRef = useRef<boolean>(false);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<number | null>(null);
 
@@ -365,6 +402,16 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
+    if (!bootstrapDoneRef.current) return;
+    if (serverAvailableRef.current) return;
+    if (isRemoteSyncRef.current) {
+      isRemoteSyncRef.current = false;
+      return;
+    }
+    if (isPassiveTickRef.current) {
+      isPassiveTickRef.current = false;
+      return;
+    }
     try {
       localStorage.setItem(
         STATIC_STATE_STORAGE_KEY,
@@ -380,8 +427,16 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (e.key === STATIC_STATE_STORAGE_KEY && e.newValue && !serverAvailableRef.current) {
         try {
           const parsed = JSON.parse(e.newValue);
+          isRemoteSyncRef.current = true;
           if (parsed.players) setPlayers(sortPlayers(parsed.players));
-          if (parsed.announcements) setAnnouncements(parsed.announcements);
+          if (parsed.announcements) {
+            setAnnouncements(
+              parsed.announcements.map((a: AnnouncementRecord) => ({
+                ...a,
+                pendingPlayersJson: a.pendingPlayersJson ?? '[]',
+              }))
+            );
+          }
           if (parsed.liveState) setLiveState(parsed.liveState);
         } catch {
           // ignore
@@ -394,7 +449,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      if (serverAvailableRef.current) return;
+      // Never run a local countdown while bootstrapping or when the server is authoritative
+      if (!bootstrapDoneRef.current || serverAvailableRef.current) return;
 
       setLiveState((prev) => {
         const now = Date.now();
@@ -413,23 +469,41 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
             : prev;
         }
 
-        if (prev.remainingSeconds > 0) {
+        // Wall-clock anchor eliminates multi-tab double-decrement completely:
+        // every open tab derives the exact same remainingSeconds from timerEndsAt.
+        const hasAnchor = typeof prev.timerEndsAt === 'number' && prev.timerEndsAt > 0;
+        const targetEndAt = hasAnchor
+          ? prev.timerEndsAt!
+          : now + prev.remainingSeconds * 1000;
+        const nextRemaining = Math.max(0, Math.ceil((targetEndAt - now) / 1000));
+
+        if (nextRemaining > 0) {
+          if (hasAnchor && nextRemaining === prev.remainingSeconds && !activeChanged) {
+            return prev;
+          }
+          // Mark passive visual ticks so they don't bounce through localStorage across tabs
+          if (hasAnchor && !activeChanged) {
+            isPassiveTickRef.current = true;
+          }
           return {
             ...prev,
             activePlayers: updatedActive,
-            remainingSeconds: prev.remainingSeconds - 1,
-            lastUpdated: now,
+            remainingSeconds: nextRemaining,
+            timerEndsAt: targetEndAt,
+            lastUpdated: hasAnchor ? prev.lastUpdated : now,
           };
         }
 
         if (prev.currentLevelIndex < blindLevels.length - 1) {
           const nextIdx = prev.currentLevelIndex + 1;
           const nextLvl = blindLevels[nextIdx];
+          const nextDur = nextLvl ? nextLvl.durationSeconds : 600;
           return {
             ...prev,
             activePlayers: updatedActive,
             currentLevelIndex: nextIdx,
-            remainingSeconds: nextLvl ? nextLvl.durationSeconds : 600,
+            remainingSeconds: nextDur,
+            timerEndsAt: now + nextDur * 1000,
             lastUpdated: now,
           };
         }
@@ -439,6 +513,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
           activePlayers: updatedActive,
           status: 'paused',
           remainingSeconds: 0,
+          timerEndsAt: null,
           lastUpdated: now,
         };
       });
@@ -459,7 +534,14 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const data = JSON.parse(rawText);
       serverAvailableRef.current = true;
       if (data.players) setPlayers(data.players);
-      if (data.announcements) setAnnouncements(data.announcements);
+      if (data.announcements) {
+        setAnnouncements(
+          data.announcements.map((a: AnnouncementRecord) => ({
+            ...a,
+            pendingPlayersJson: a.pendingPlayersJson ?? '[]',
+          }))
+        );
+      }
       if (data.clubContent) setClubContent(data.clubContent);
       if (data.blindLevels) setBlindLevels(data.blindLevels);
       if (data.tournaments) setTournaments(data.tournaments);
@@ -469,6 +551,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       serverAvailableRef.current = false;
       setError(null);
     } finally {
+      bootstrapDoneRef.current = true;
       setLoading(false);
     }
   }, []);
@@ -751,10 +834,10 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const toggleTableRegistration = async (announcementId: number): Promise<boolean> => {
+  const applyToTable = async (announcementId: number): Promise<'pending' | 'cancelled'> => {
     if (!currentUser) {
       openAuthModal('login');
-      return false;
+      return 'cancelled';
     }
 
     const fullName = `${currentUser.firstName} ${currentUser.lastName}`.trim();
@@ -765,11 +848,11 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     if (linkedPlayer?.isBanned) {
-      throw new Error(`Запись недоступна: игрок ${linkedPlayer.name} находится в бан-листе клуба`);
+      throw new Error(`Заявка недоступна: игрок ${linkedPlayer.name} находится в бан-листе клуба`);
     }
 
     if (serverAvailableRef.current) {
-      const data = await apiCall(`/api/tables/${announcementId}/register`, {
+      const data = await apiCall(`/api/tables/${announcementId}/apply`, {
         method: 'POST',
         body: JSON.stringify({
           playerId: linkedPlayer?.id || currentUser.playerId,
@@ -780,47 +863,266 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (data?.announcements) {
         setAnnouncements(data.announcements);
         if (data.players) setPlayers(data.players);
-        return Boolean(data.registered);
+        return data.applicationStatus === 'pending' ? 'pending' : 'cancelled';
       }
     }
 
-    // Static / GitHub Pages table registration fallback
+    // Static / GitHub Pages fallback
     const playerEntry: TableRegisteredPlayer = {
       playerId: linkedPlayer?.id || currentUser.playerId || currentUser.id,
       name: linkedPlayer?.name || fullName,
       nickname: linkedPlayer?.nickname || '',
+      requestedAt: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
     };
 
-    let isNowRegistered = false;
+    let resultStatus: 'pending' | 'cancelled' = 'cancelled';
+    let thrownError: Error | null = null;
+
     setAnnouncements((prev) =>
       prev.map((item) => {
         if (item.id !== announcementId) return item;
-        const currentList = parseRegisteredPlayers(item.registeredPlayersJson);
-        const existingIdx = currentList.findIndex(
-          (r) =>
-            r.playerId === playerEntry.playerId ||
-            r.name.toLowerCase() === playerEntry.name.toLowerCase()
-        );
-        let nextList: TableRegisteredPlayer[];
-        if (existingIdx !== -1) {
-          nextList = currentList.filter((_, idx) => idx !== existingIdx);
-          isNowRegistered = false;
-        } else {
-          if (currentList.length >= item.spotsTotal) {
-            throw new Error('За этим столом уже заняты все места');
-          }
-          nextList = [...currentList, playerEntry];
-          isNowRegistered = true;
+        const approvedList = parseRegisteredPlayers(item.registeredPlayersJson);
+        const pendingList = parseRegisteredPlayers(item.pendingPlayersJson);
+
+        const isMatch = (r: TableRegisteredPlayer) =>
+          r.playerId === playerEntry.playerId ||
+          r.name.toLowerCase() === playerEntry.name.toLowerCase();
+
+        if (pendingList.some(isMatch)) {
+          resultStatus = 'cancelled';
+          return {
+            ...item,
+            pendingPlayersJson: JSON.stringify(pendingList.filter((r) => !isMatch(r))),
+          };
         }
+        if (approvedList.some(isMatch)) {
+          const nextApproved = approvedList.filter((r) => !isMatch(r));
+          resultStatus = 'cancelled';
+          return {
+            ...item,
+            spotsTaken: nextApproved.length,
+            registeredPlayersJson: JSON.stringify(nextApproved),
+          };
+        }
+        if (item.status === 'closed') {
+          thrownError = new Error('Приём заявок за этот стол закрыт дилером');
+          return item;
+        }
+        if (approvedList.length >= item.spotsTotal) {
+          thrownError = new Error('За этим столом уже одобрены все места');
+          return item;
+        }
+        resultStatus = 'pending';
         return {
           ...item,
-          spotsTaken: nextList.length,
-          registeredPlayersJson: JSON.stringify(nextList),
+          pendingPlayersJson: JSON.stringify([...pendingList, playerEntry]),
         };
       })
     );
 
-    return isNowRegistered;
+    if (thrownError) throw thrownError;
+    return resultStatus;
+  };
+
+  const toggleTableRegistration = async (announcementId: number): Promise<boolean> => {
+    const status = await applyToTable(announcementId);
+    return status === 'pending';
+  };
+
+  const createTable = async (payload: TableFormData): Promise<AnnouncementRecord> => {
+    if (serverAvailableRef.current) {
+      const data = await apiCall('/api/admin/tables', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (data?.announcements) {
+        setAnnouncements(data.announcements);
+        return data.table;
+      }
+    }
+
+    const created: AnnouncementRecord = {
+      id: Date.now(),
+      title: payload.title.trim(),
+      eventDate: payload.eventDate.trim() || 'Дата уточняется',
+      format: payload.format.trim() || '1 стол (до 11 мест) • Стек 25 000 • Уровни по 10 мин',
+      description: payload.description.trim() || 'Спортивный турнир по Техасскому Холдему.',
+      status: payload.status || 'registration',
+      spotsTotal: Math.max(2, Number(payload.spotsTotal) || 11),
+      spotsTaken: 0,
+      registeredPlayersJson: '[]',
+      pendingPlayersJson: '[]',
+    };
+    setAnnouncements((prev) => [...prev, created]);
+    return created;
+  };
+
+  const updateTable = async (
+    id: number,
+    payload: Partial<TableFormData>
+  ): Promise<AnnouncementRecord | null> => {
+    if (serverAvailableRef.current) {
+      const data = await apiCall(`/api/admin/tables/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      if (data?.announcements) {
+        setAnnouncements(data.announcements);
+        return data.table;
+      }
+    }
+
+    let updated: AnnouncementRecord | null = null;
+    setAnnouncements((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        updated = {
+          ...item,
+          ...(payload.title !== undefined ? { title: payload.title.trim() } : {}),
+          ...(payload.eventDate !== undefined ? { eventDate: payload.eventDate.trim() } : {}),
+          ...(payload.format !== undefined ? { format: payload.format.trim() } : {}),
+          ...(payload.description !== undefined ? { description: payload.description.trim() } : {}),
+          ...(payload.status !== undefined ? { status: payload.status } : {}),
+          ...(payload.spotsTotal !== undefined
+            ? { spotsTotal: Math.max(2, Number(payload.spotsTotal) || item.spotsTotal) }
+            : {}),
+        };
+        return updated;
+      })
+    );
+    return updated;
+  };
+
+  const deleteTable = async (id: number): Promise<void> => {
+    if (serverAvailableRef.current) {
+      const data = await apiCall(`/api/admin/tables/${id}`, {
+        method: 'DELETE',
+      });
+      if (data?.announcements) {
+        setAnnouncements(data.announcements);
+        return;
+      }
+    }
+    setAnnouncements((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const approveTableApplication = async (
+    announcementId: number,
+    playerId: number,
+    playerName?: string
+  ): Promise<void> => {
+    if (serverAvailableRef.current) {
+      const data = await apiCall(`/api/admin/tables/${announcementId}/applications/approve`, {
+        method: 'POST',
+        body: JSON.stringify({ playerId, playerName }),
+      });
+      if (data?.announcements) {
+        setAnnouncements(data.announcements);
+        return;
+      }
+    }
+
+    let thrownError: Error | null = null;
+    setAnnouncements((prev) =>
+      prev.map((item) => {
+        if (item.id !== announcementId) return item;
+        const approved = parseRegisteredPlayers(item.registeredPlayersJson);
+        const pending = parseRegisteredPlayers(item.pendingPlayersJson);
+        const match = (r: TableRegisteredPlayer) =>
+          r.playerId === playerId ||
+          (playerName ? r.name.toLowerCase() === playerName.toLowerCase() : false);
+
+        const applicant = pending.find(match);
+        if (!applicant) return item;
+
+        const alreadyApproved = approved.some(
+          (r) =>
+            r.playerId === applicant.playerId ||
+            r.name.toLowerCase() === applicant.name.toLowerCase()
+        );
+        if (!alreadyApproved && approved.length >= item.spotsTotal) {
+          thrownError = new Error('За столом уже заняты все одобренные места');
+          return item;
+        }
+
+        const nextPending = pending.filter((r) => !match(r));
+        const nextApproved = alreadyApproved
+          ? approved
+          : [...approved, { playerId: applicant.playerId, name: applicant.name, nickname: applicant.nickname }];
+
+        return {
+          ...item,
+          pendingPlayersJson: JSON.stringify(nextPending),
+          registeredPlayersJson: JSON.stringify(nextApproved),
+          spotsTaken: nextApproved.length,
+        };
+      })
+    );
+    if (thrownError) throw thrownError;
+  };
+
+  const rejectTableApplication = async (
+    announcementId: number,
+    playerId: number,
+    playerName?: string
+  ): Promise<void> => {
+    if (serverAvailableRef.current) {
+      const data = await apiCall(`/api/admin/tables/${announcementId}/applications/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ playerId, playerName }),
+      });
+      if (data?.announcements) {
+        setAnnouncements(data.announcements);
+        return;
+      }
+    }
+
+    setAnnouncements((prev) =>
+      prev.map((item) => {
+        if (item.id !== announcementId) return item;
+        const pending = parseRegisteredPlayers(item.pendingPlayersJson);
+        const match = (r: TableRegisteredPlayer) =>
+          r.playerId === playerId ||
+          (playerName ? r.name.toLowerCase() === playerName.toLowerCase() : false);
+        return {
+          ...item,
+          pendingPlayersJson: JSON.stringify(pending.filter((r) => !match(r))),
+        };
+      })
+    );
+  };
+
+  const removeApprovedPlayerFromTable = async (
+    announcementId: number,
+    playerId: number,
+    playerName?: string
+  ): Promise<void> => {
+    if (serverAvailableRef.current) {
+      const data = await apiCall(`/api/admin/tables/${announcementId}/players/remove`, {
+        method: 'POST',
+        body: JSON.stringify({ playerId, playerName }),
+      });
+      if (data?.announcements) {
+        setAnnouncements(data.announcements);
+        return;
+      }
+    }
+
+    setAnnouncements((prev) =>
+      prev.map((item) => {
+        if (item.id !== announcementId) return item;
+        const approved = parseRegisteredPlayers(item.registeredPlayersJson);
+        const match = (r: TableRegisteredPlayer) =>
+          r.playerId === playerId ||
+          (playerName ? r.name.toLowerCase() === playerName.toLowerCase() : false);
+        const nextApproved = approved.filter((r) => !match(r));
+        return {
+          ...item,
+          registeredPlayersJson: JSON.stringify(nextApproved),
+          spotsTaken: nextApproved.length,
+        };
+      })
+    );
   };
 
   const getCurrentLevelLabel = () => {
@@ -845,32 +1147,50 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     setLiveState((prev) => {
-      const next = { ...prev, lastUpdated: Date.now() };
+      const now = Date.now();
+      const next = { ...prev, lastUpdated: now };
       const currentLvl = blindLevels[prev.currentLevelIndex] || blindLevels[0];
       switch (action) {
         case 'start':
-          if (next.status !== 'completed') next.status = 'running';
+          if (next.status !== 'completed') {
+            next.status = 'running';
+            next.timerEndsAt = now + next.remainingSeconds * 1000;
+          }
           break;
         case 'pause':
-          if (next.status === 'running') next.status = 'paused';
+          if (next.status === 'running') {
+            if (next.timerEndsAt) {
+              next.remainingSeconds = Math.max(0, Math.ceil((next.timerEndsAt - now) / 1000));
+            }
+            next.status = 'paused';
+            next.timerEndsAt = null;
+          }
           break;
         case 'next_level':
           if (next.currentLevelIndex < blindLevels.length - 1) {
             next.currentLevelIndex += 1;
             next.remainingSeconds = blindLevels[next.currentLevelIndex].durationSeconds;
+            next.timerEndsAt =
+              next.status === 'running' ? now + next.remainingSeconds * 1000 : null;
           }
           break;
         case 'prev_level':
           if (next.currentLevelIndex > 0) {
             next.currentLevelIndex -= 1;
             next.remainingSeconds = blindLevels[next.currentLevelIndex].durationSeconds;
+            next.timerEndsAt =
+              next.status === 'running' ? now + next.remainingSeconds * 1000 : null;
           }
           break;
         case 'reset_level':
           next.remainingSeconds = currentLvl ? currentLvl.durationSeconds : 600;
+          next.timerEndsAt =
+            next.status === 'running' ? now + next.remainingSeconds * 1000 : null;
           break;
         case 'add_minute':
           next.remainingSeconds += 60;
+          next.timerEndsAt =
+            next.status === 'running' ? now + next.remainingSeconds * 1000 : null;
           break;
       }
       return next;
@@ -1176,7 +1496,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const j = Math.floor(Math.random() * (i + 1));
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
-    const forceSingle = shuffled.length <= 10;
+    const forceSingle = shuffled.length <= 11;
     setLiveState((prev) => ({
       ...prev,
       activePlayers: shuffled.map((p, idx) => ({
@@ -1220,23 +1540,26 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
+    const effectiveFormat: TableFormat = ordered.length > 11 ? '2_tables' : '1_table';
+
     const activePlayers = ordered.map((p, idx) => ({
       playerId: p.id,
       name: p.name,
       nickname: p.nickname,
-      tableNumber: params.tableFormat === '1_table' ? 1 : idx % 2 === 0 ? 1 : 2,
+      tableNumber: effectiveFormat === '1_table' ? 1 : idx % 2 === 0 ? 1 : 2,
       seatNumber:
-        params.tableFormat === '1_table' ? (idx % 10) + 1 : Math.floor(idx / 2) + 1,
+        effectiveFormat === '1_table' ? idx + 1 : Math.floor(idx / 2) + 1,
       drawnCard: 'A♠',
     }));
 
     setLiveState({
       tournamentTitle: (params.tournamentTitle || 'Вечерний Холдем').trim(),
-      tableFormat: params.tableFormat,
+      tableFormat: effectiveFormat,
       startingStack: params.startingStack || 25000,
       status: 'paused',
       currentLevelIndex: 0,
       remainingSeconds: blindLevels[0]?.durationSeconds || 600,
+      timerEndsAt: null,
       totalInitialPlayers: activePlayers.length,
       activePlayers,
       eliminatedPlayers: [],
@@ -1331,6 +1654,13 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
         registerUser,
         logoutUser,
         toggleTableRegistration,
+        applyToTable,
+        createTable,
+        updateTable,
+        deleteTable,
+        approveTableApplication,
+        rejectTableApplication,
+        removeApprovedPlayerFromTable,
         refreshAll,
         controlTimer,
         eliminatePlayer,

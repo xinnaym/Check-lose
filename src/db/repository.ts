@@ -78,10 +78,10 @@ const DEFAULT_DB_DATA: LocalDatabaseSchema = {
       id: 1,
       title: 'Турнир #1 • Вечерний Разгон (1 стол)',
       eventDate: 'Пятница • 19:00',
-      format: '1 стол (10 мест) • Стек 25 000 • Уровни по 10 мин',
-      description: 'Открывающий турнир игрового вечера по правилам спортивного Техасского Холдема. Начисление очков по Шаблону A (1 место — 150 очков).',
+      format: '1 стол (до 11 мест) • Стек 25 000 • Уровни по 10 мин',
+      description: 'Открывающий турнир игрового вечера по правилам спортивного Техасского Холдема. Начисление очков по Шаблону A (1 место — 150 очков, 11 место — 5 очков).',
       status: 'registration',
-      spotsTotal: 10,
+      spotsTotal: 11,
       spotsTaken: 6,
       registeredPlayersJson: JSON.stringify([
         { playerId: 1, name: 'Илья Лекалин', nickname: 'Shark_IL' },
@@ -91,13 +91,14 @@ const DEFAULT_DB_DATA: LocalDatabaseSchema = {
         { playerId: 5, name: 'Илья Морозов', nickname: 'Frost' },
         { playerId: 6, name: 'Евгений Козлов', nickname: 'Architect' },
       ]),
+      pendingPlayersJson: JSON.stringify([]),
     },
     {
       id: 2,
       title: 'Турнир #2 • Главное Событие Вечера (2 стола)',
       eventDate: 'Пятница • 21:15',
-      format: '2 стола (18–20 мест) • Стек 25 000 • Уровни по 10 мин',
-      description: 'Основной рейтинговый турнир вечера с объединением в финальный стол. Повышенная сетка очков по Шаблону B (1 место — 280 очков).',
+      format: '2 стола (от 12 до 20 мест) • Стек 25 000 • Уровни по 10 мин',
+      description: 'Основной рейтинговый турнир вечера (>11 игроков — 2 стола) с объединением в финальный стол. Повышенная сетка очков по Шаблону B (1 место — 280 очков).',
       status: 'registration',
       spotsTotal: 20,
       spotsTaken: 8,
@@ -111,15 +112,16 @@ const DEFAULT_DB_DATA: LocalDatabaseSchema = {
         { playerId: 9, name: 'Кирилл Павлов', nickname: 'K_Ace' },
         { playerId: 10, name: 'Никита Семёнов', nickname: 'AllIn_Nik' },
       ]),
+      pendingPlayersJson: JSON.stringify([]),
     },
     {
       id: 3,
       title: 'Турнир #3 • Ночной Финал «Чек это проигрыш»',
       eventDate: 'Пятница • 23:30',
-      format: '1 стол (10 мест) • Стек 25 000 • Уровни по 10 мин',
-      description: 'Заключительный динамичный турнир вечера для самых стойких стратегов клуба. Начисление очков в сезонный рейтинг по Шаблону A.',
+      format: '1 стол (до 11 мест) • Стек 25 000 • Уровни по 10 мин',
+      description: 'Заключительный динамичный турнир вечера для самых стойких стратегов клуба. Начисление очков в сезонный рейтинг по Шаблону A (11 место — 5 очков).',
       status: 'upcoming',
-      spotsTotal: 10,
+      spotsTotal: 11,
       spotsTaken: 4,
       registeredPlayersJson: JSON.stringify([
         { playerId: 1, name: 'Илья Лекалин', nickname: 'Shark_IL' },
@@ -127,6 +129,7 @@ const DEFAULT_DB_DATA: LocalDatabaseSchema = {
         { playerId: 7, name: 'Роман Лебедев', nickname: 'CheckRaise' },
         { playerId: 11, name: 'Андрей Голубев', nickname: 'Vegas' },
       ]),
+      pendingPlayersJson: JSON.stringify([]),
     },
   ],
   blindLevels: [
@@ -168,9 +171,13 @@ function loadLocalDb(): LocalDatabaseSchema {
         users: Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : DEFAULT_DB_DATA.users,
         players: Array.isArray(parsed.players) && parsed.players.length > 0 ? parsed.players : DEFAULT_DB_DATA.players,
         announcements:
-          Array.isArray(parsed.announcements) && parsed.announcements.length > 0
+          (Array.isArray(parsed.announcements)
             ? parsed.announcements
-            : DEFAULT_DB_DATA.announcements,
+            : DEFAULT_DB_DATA.announcements
+          ).map((a) => ({
+            ...a,
+            pendingPlayersJson: a.pendingPlayersJson ?? '[]',
+          })),
         blindLevels:
           Array.isArray(parsed.blindLevels) && parsed.blindLevels.length > 0
             ? parsed.blindLevels
@@ -394,48 +401,258 @@ export async function incrementPlayerPenalty(playerId: number) {
   return target ?? null;
 }
 
-// 2. Announcements & Table Registration Repository
+// 2. Announcements, Table Management & Application System Repository
 export async function getAllAnnouncements(): Promise<AnnouncementRecord[]> {
   const store = loadLocalDb();
-  return store.announcements;
+  return store.announcements.map((a) => ({
+    ...a,
+    pendingPlayersJson: a.pendingPlayersJson ?? '[]',
+  }));
 }
 
-export async function toggleAnnouncementTableRegistration(
+export async function createAnnouncement(data: {
+  title: string;
+  eventDate: string;
+  format: string;
+  description: string;
+  status?: string;
+  spotsTotal?: number;
+}): Promise<AnnouncementRecord> {
+  const store = loadLocalDb();
+  const nextId =
+    store.announcements.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+  const spotsTotal = Math.max(2, Number(data.spotsTotal) || 11);
+  const created: AnnouncementRecord = {
+    id: nextId,
+    title: data.title.trim(),
+    eventDate: data.eventDate.trim(),
+    format: data.format.trim(),
+    description: data.description.trim(),
+    status: data.status || 'registration',
+    spotsTotal,
+    spotsTaken: 0,
+    registeredPlayersJson: JSON.stringify([]),
+    pendingPlayersJson: JSON.stringify([]),
+  };
+  store.announcements.push(created);
+  persistLocalDb();
+  return created;
+}
+
+export async function updateAnnouncement(
+  id: number,
+  data: Partial<{
+    title: string;
+    eventDate: string;
+    format: string;
+    description: string;
+    status: string;
+    spotsTotal: number;
+  }>
+): Promise<AnnouncementRecord | null> {
+  const store = loadLocalDb();
+  const idx = store.announcements.findIndex((a) => a.id === id);
+  if (idx === -1) return null;
+  const existing = store.announcements[idx];
+  const spotsTotal =
+    data.spotsTotal !== undefined
+      ? Math.max(2, Number(data.spotsTotal) || existing.spotsTotal)
+      : existing.spotsTotal;
+  store.announcements[idx] = {
+    ...existing,
+    ...(data.title !== undefined ? { title: data.title.trim() } : {}),
+    ...(data.eventDate !== undefined ? { eventDate: data.eventDate.trim() } : {}),
+    ...(data.format !== undefined ? { format: data.format.trim() } : {}),
+    ...(data.description !== undefined ? { description: data.description.trim() } : {}),
+    ...(data.status !== undefined ? { status: data.status } : {}),
+    spotsTotal,
+    pendingPlayersJson: existing.pendingPlayersJson ?? '[]',
+  };
+  persistLocalDb();
+  return store.announcements[idx];
+}
+
+export async function deleteAnnouncement(id: number): Promise<{ success: boolean }> {
+  const store = loadLocalDb();
+  store.announcements = store.announcements.filter((a) => a.id !== id);
+  persistLocalDb();
+  return { success: true };
+}
+
+export async function toggleAnnouncementTableApplication(
   announcementId: number,
   playerEntry: TableRegisteredPlayer
-): Promise<{ announcements: AnnouncementRecord[]; registered: boolean }> {
+): Promise<{
+  announcements: AnnouncementRecord[];
+  applicationStatus: 'pending' | 'cancelled';
+}> {
   const store = loadLocalDb();
   const target = store.announcements.find((a) => a.id === announcementId);
   if (!target) {
     throw new Error('Турнирный стол не найден');
   }
 
-  const currentReg = parseRegisteredPlayers(target.registeredPlayersJson);
-  const alreadyIdx = currentReg.findIndex(
-    (r) =>
-      r.playerId === playerEntry.playerId ||
-      r.name.toLowerCase() === playerEntry.name.toLowerCase()
-  );
+  const approvedList = parseRegisteredPlayers(target.registeredPlayersJson);
+  const pendingList = parseRegisteredPlayers(target.pendingPlayersJson);
 
-  let nextReg: TableRegisteredPlayer[];
-  let registered: boolean;
+  const matchPlayer = (r: TableRegisteredPlayer) =>
+    r.playerId === playerEntry.playerId ||
+    r.name.toLowerCase() === playerEntry.name.toLowerCase();
 
-  if (alreadyIdx !== -1) {
-    nextReg = currentReg.filter((_, idx) => idx !== alreadyIdx);
-    registered = false;
+  const approvedIdx = approvedList.findIndex(matchPlayer);
+  const pendingIdx = pendingList.findIndex(matchPlayer);
+
+  let applicationStatus: 'pending' | 'cancelled';
+
+  if (pendingIdx !== -1) {
+    const nextPending = pendingList.filter((_, idx) => idx !== pendingIdx);
+    target.pendingPlayersJson = JSON.stringify(nextPending);
+    applicationStatus = 'cancelled';
+  } else if (approvedIdx !== -1) {
+    const nextApproved = approvedList.filter((_, idx) => idx !== approvedIdx);
+    target.registeredPlayersJson = JSON.stringify(nextApproved);
+    target.spotsTaken = nextApproved.length;
+    applicationStatus = 'cancelled';
   } else {
-    if (currentReg.length >= target.spotsTotal) {
-      throw new Error('За этим столом уже заняты все места');
+    if (target.status === 'closed') {
+      throw new Error('Приём заявок за этот стол закрыт дилером');
     }
-    nextReg = [...currentReg, playerEntry];
-    registered = true;
+    if (approvedList.length >= target.spotsTotal) {
+      throw new Error('За этим столом уже одобрены все места');
+    }
+    const nowTime = new Date().toLocaleTimeString('ru-RU', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const nextPending: TableRegisteredPlayer[] = [
+      ...pendingList,
+      {
+        ...playerEntry,
+        requestedAt: nowTime,
+      },
+    ];
+    target.pendingPlayersJson = JSON.stringify(nextPending);
+    applicationStatus = 'pending';
   }
 
-  target.registeredPlayersJson = JSON.stringify(nextReg);
-  target.spotsTaken = nextReg.length;
   persistLocalDb();
+  return {
+    announcements: await getAllAnnouncements(),
+    applicationStatus,
+  };
+}
 
-  return { announcements: store.announcements, registered };
+export async function approveAnnouncementApplication(
+  announcementId: number,
+  playerId: number,
+  playerName?: string
+): Promise<AnnouncementRecord[]> {
+  const store = loadLocalDb();
+  const target = store.announcements.find((a) => a.id === announcementId);
+  if (!target) {
+    throw new Error('Турнирный стол не найден');
+  }
+
+  const approvedList = parseRegisteredPlayers(target.registeredPlayersJson);
+  const pendingList = parseRegisteredPlayers(target.pendingPlayersJson);
+
+  const matchTarget = (r: TableRegisteredPlayer) =>
+    r.playerId === playerId ||
+    (playerName ? r.name.toLowerCase() === playerName.toLowerCase() : false);
+
+  const pendingIdx = pendingList.findIndex(matchTarget);
+  if (pendingIdx === -1) {
+    throw new Error('Заявка игрока не найдена');
+  }
+
+  const applicant = pendingList[pendingIdx];
+  const alreadyApproved = approvedList.some(
+    (r) =>
+      r.playerId === applicant.playerId ||
+      r.name.toLowerCase() === applicant.name.toLowerCase()
+  );
+
+  if (!alreadyApproved && approvedList.length >= target.spotsTotal) {
+    throw new Error('За столом уже заняты все одобренные места');
+  }
+
+  const nextPending = pendingList.filter((_, idx) => idx !== pendingIdx);
+  const nextApproved = alreadyApproved
+    ? approvedList
+    : [
+        ...approvedList,
+        {
+          playerId: applicant.playerId,
+          name: applicant.name,
+          nickname: applicant.nickname,
+        },
+      ];
+
+  target.pendingPlayersJson = JSON.stringify(nextPending);
+  target.registeredPlayersJson = JSON.stringify(nextApproved);
+  target.spotsTaken = nextApproved.length;
+  persistLocalDb();
+  return getAllAnnouncements();
+}
+
+export async function rejectAnnouncementApplication(
+  announcementId: number,
+  playerId: number,
+  playerName?: string
+): Promise<AnnouncementRecord[]> {
+  const store = loadLocalDb();
+  const target = store.announcements.find((a) => a.id === announcementId);
+  if (!target) {
+    throw new Error('Турнирный стол не найден');
+  }
+
+  const pendingList = parseRegisteredPlayers(target.pendingPlayersJson);
+  const nextPending = pendingList.filter(
+    (r) =>
+      !(
+        r.playerId === playerId ||
+        (playerName ? r.name.toLowerCase() === playerName.toLowerCase() : false)
+      )
+  );
+  target.pendingPlayersJson = JSON.stringify(nextPending);
+  persistLocalDb();
+  return getAllAnnouncements();
+}
+
+export async function removeApprovedPlayerFromAnnouncement(
+  announcementId: number,
+  playerId: number,
+  playerName?: string
+): Promise<AnnouncementRecord[]> {
+  const store = loadLocalDb();
+  const target = store.announcements.find((a) => a.id === announcementId);
+  if (!target) {
+    throw new Error('Турнирный стол не найден');
+  }
+
+  const approvedList = parseRegisteredPlayers(target.registeredPlayersJson);
+  const nextApproved = approvedList.filter(
+    (r) =>
+      !(
+        r.playerId === playerId ||
+        (playerName ? r.name.toLowerCase() === playerName.toLowerCase() : false)
+      )
+  );
+  target.registeredPlayersJson = JSON.stringify(nextApproved);
+  target.spotsTaken = nextApproved.length;
+  persistLocalDb();
+  return getAllAnnouncements();
+}
+
+export async function toggleAnnouncementTableRegistration(
+  announcementId: number,
+  playerEntry: TableRegisteredPlayer
+): Promise<{ announcements: AnnouncementRecord[]; registered: boolean }> {
+  const result = await toggleAnnouncementTableApplication(announcementId, playerEntry);
+  return {
+    announcements: result.announcements,
+    registered: result.applicationStatus === 'pending',
+  };
 }
 
 export async function getAllClubContent(): Promise<ClubContentRecord[]> {

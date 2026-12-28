@@ -6,9 +6,12 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
 import * as dotenv from 'dotenv';
 import {
+  approveAnnouncementApplication,
   authenticateUserAccount,
   awardPlayerTournamentPoints,
+  createAnnouncement,
   createPlayer,
+  deleteAnnouncement,
   deletePlayer,
   getAllAnnouncements,
   getAllArchivedTournaments,
@@ -18,10 +21,13 @@ import {
   getUserByUid,
   incrementPlayerPenalty,
   registerUserAccount,
+  rejectAnnouncementApplication,
+  removeApprovedPlayerFromAnnouncement,
   replaceAllBlindLevels,
   saveArchivedTournament,
   saveLiveStateSnapshot,
-  toggleAnnouncementTableRegistration,
+  toggleAnnouncementTableApplication,
+  updateAnnouncement,
   updatePlayer,
 } from './src/db/repository.ts';
 import {
@@ -104,8 +110,8 @@ let liveState: LiveTournamentState = {
   lastUpdated: Date.now(),
 };
 
-const TABLE_1_CARDS = ['A♠', 'K♠', 'Q♠', 'J♠', '10♠', 'A♥', 'K♥', 'Q♥', 'J♥', '10♥'];
-const TABLE_2_CARDS = ['A♦', 'K♦', 'Q♦', 'J♦', '10♦', 'A♣', 'K♣', 'Q♣', 'J♣', '10♣'];
+const TABLE_1_CARDS = ['A♠', 'K♠', 'Q♠', 'J♠', '10♠', '9♠', 'A♥', 'K♥', 'Q♥', 'J♥', '10♥'];
+const TABLE_2_CARDS = ['A♦', 'K♦', 'Q♦', 'J♦', '10♦', '9♦', 'A♣', 'K♣', 'Q♣', 'J♣', '10♣'];
 
 function getCurrentLevelDescription(): string {
   const lvl = cachedBlindLevels[liveState.currentLevelIndex] || cachedBlindLevels[0];
@@ -156,18 +162,27 @@ async function startServer() {
     }
 
     if (liveState.status === 'running') {
-      changed = true;
-      if (liveState.remainingSeconds > 0) {
-        liveState.remainingSeconds -= 1;
-        liveState.lastUpdated = now;
+      if (!liveState.timerEndsAt) {
+        liveState.timerEndsAt = now + liveState.remainingSeconds * 1000;
+      }
+      const nextRemaining = Math.max(0, Math.ceil((liveState.timerEndsAt - now) / 1000));
+      if (nextRemaining > 0) {
+        if (nextRemaining !== liveState.remainingSeconds) {
+          liveState.remainingSeconds = nextRemaining;
+          liveState.lastUpdated = now;
+          changed = true;
+        }
       } else {
+        changed = true;
         if (liveState.currentLevelIndex < cachedBlindLevels.length - 1) {
           liveState.currentLevelIndex += 1;
           const nextLvl = cachedBlindLevels[liveState.currentLevelIndex];
           liveState.remainingSeconds = nextLvl ? nextLvl.durationSeconds : 600;
+          liveState.timerEndsAt = now + liveState.remainingSeconds * 1000;
         } else {
           liveState.status = 'paused';
           liveState.remainingSeconds = 0;
+          liveState.timerEndsAt = null;
         }
         liveState.lastUpdated = now;
       }
@@ -290,8 +305,8 @@ async function startServer() {
     return res.json({ user });
   });
 
-  // --- Table Registration for Authenticated Players ---
-  app.post('/api/tables/:id/register', async (req, res) => {
+  // --- Table Applications for Authenticated Players ---
+  const handleTableApplication: express.RequestHandler = async (req, res) => {
     try {
       const announcementId = Number(req.params.id);
       const tokenUid = String(req.headers['x-auth-token'] || '');
@@ -305,7 +320,7 @@ async function startServer() {
         };
 
       if (!user && !bodyPlayerName) {
-        return res.status(401).json({ error: 'Войдите в аккаунт для записи за стол' });
+        return res.status(401).json({ error: 'Войдите в аккаунт для подачи заявки за стол' });
       }
 
       const allPlayers = await getAllPlayersOrdered();
@@ -324,18 +339,18 @@ async function startServer() {
         linkedPlayer = await createPlayer({
           name: fullName,
           nickname: bodyNickname || '',
-          notes: 'Записался через сайт',
+          notes: 'Подал заявку через сайт',
         });
       }
 
       if (linkedPlayer.isBanned) {
         return res.status(403).json({
-          error: `Запись заблокирована: игрок ${linkedPlayer.name} находится в бан-листе клуба`,
+          error: `Заявка заблокирована: игрок ${linkedPlayer.name} находится в бан-листе клуба`,
         });
       }
 
-      const { announcements: updatedAnnouncements, registered } =
-        await toggleAnnouncementTableRegistration(announcementId, {
+      const { announcements: updatedAnnouncements, applicationStatus } =
+        await toggleAnnouncementTableApplication(announcementId, {
           playerId: linkedPlayer.id,
           name: linkedPlayer.name,
           nickname: linkedPlayer.nickname,
@@ -354,14 +369,18 @@ async function startServer() {
       return res.json({
         announcements: updatedAnnouncements,
         players: updatedPlayers,
-        registered,
+        applicationStatus,
+        registered: applicationStatus === 'pending',
       });
     } catch (error: any) {
       return res.status(400).json({
-        error: error.message || 'Не удалось записаться за стол',
+        error: error.message || 'Не удалось обработать заявку за стол',
       });
     }
-  });
+  };
+
+  app.post('/api/tables/:id/apply', handleTableApplication);
+  app.post('/api/tables/:id/register', handleTableApplication);
 
   // --- Dealer Role Middleware ---
   const requireDealerAuth: express.RequestHandler = async (req, res, next) => {
@@ -415,9 +434,11 @@ async function startServer() {
         }
       }
 
+      const effectiveFormat: TableFormat = ordered.length > 11 ? '2_tables' : '1_table';
+
       const activePlayers: ActiveTournamentPlayer[] = ordered.map((p, idx) => {
-        if (tableFormat === '1_table') {
-          const seatNumber = (idx % 10) + 1;
+        if (effectiveFormat === '1_table') {
+          const seatNumber = idx + 1;
           const drawnCard = TABLE_1_CARDS[idx % TABLE_1_CARDS.length];
           return {
             playerId: p.id,
@@ -447,11 +468,12 @@ async function startServer() {
 
       liveState = {
         tournamentTitle: (tournamentTitle || 'Вечерний Холдем').trim(),
-        tableFormat: tableFormat === '2_tables' ? '2_tables' : '1_table',
+        tableFormat: effectiveFormat,
         startingStack: Number(startingStack) || 25000,
         status: 'paused',
         currentLevelIndex: 0,
         remainingSeconds: firstLevel.durationSeconds,
+        timerEndsAt: null,
         totalInitialPlayers: activePlayers.length,
         activePlayers,
         eliminatedPlayers: [],
@@ -481,38 +503,55 @@ async function startServer() {
 
       const currentLvl = cachedBlindLevels[liveState.currentLevelIndex] || DEFAULT_BLIND_LEVELS[0];
 
+      const now = Date.now();
       switch (action) {
         case 'start':
           if (liveState.status !== 'completed') {
             liveState.status = 'running';
+            liveState.timerEndsAt = now + liveState.remainingSeconds * 1000;
           }
           break;
         case 'pause':
           if (liveState.status === 'running') {
+            if (liveState.timerEndsAt) {
+              liveState.remainingSeconds = Math.max(
+                0,
+                Math.ceil((liveState.timerEndsAt - now) / 1000)
+              );
+            }
             liveState.status = 'paused';
+            liveState.timerEndsAt = null;
           }
           break;
         case 'next_level':
           if (liveState.currentLevelIndex < cachedBlindLevels.length - 1) {
             liveState.currentLevelIndex += 1;
             liveState.remainingSeconds = cachedBlindLevels[liveState.currentLevelIndex].durationSeconds;
+            liveState.timerEndsAt =
+              liveState.status === 'running' ? now + liveState.remainingSeconds * 1000 : null;
           }
           break;
         case 'prev_level':
           if (liveState.currentLevelIndex > 0) {
             liveState.currentLevelIndex -= 1;
             liveState.remainingSeconds = cachedBlindLevels[liveState.currentLevelIndex].durationSeconds;
+            liveState.timerEndsAt =
+              liveState.status === 'running' ? now + liveState.remainingSeconds * 1000 : null;
           }
           break;
         case 'reset_level':
           liveState.remainingSeconds = currentLvl ? currentLvl.durationSeconds : 600;
+          liveState.timerEndsAt =
+            liveState.status === 'running' ? now + liveState.remainingSeconds * 1000 : null;
           break;
         case 'add_minute':
           liveState.remainingSeconds += 60;
+          liveState.timerEndsAt =
+            liveState.status === 'running' ? now + liveState.remainingSeconds * 1000 : null;
           break;
       }
 
-      liveState.lastUpdated = Date.now();
+      liveState.lastUpdated = now;
       await saveLiveStateSnapshot(liveState);
 
       broadcast({
@@ -535,7 +574,7 @@ async function startServer() {
         [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
       }
 
-      const forceSingleTable = shuffled.length <= 10;
+      const forceSingleTable = shuffled.length <= 11;
       liveState.activePlayers = shuffled.map((p, idx) => {
         if (liveState.tableFormat === '1_table' || forceSingleTable) {
           const seatNumber = idx + 1;
@@ -898,6 +937,111 @@ async function startServer() {
       res.json({ players: playersList });
     } catch (error: any) {
       res.status(500).json({ error: error.message || 'Ошибка удаления игрока' });
+    }
+  });
+
+  // --- Dealer Table CRUD & Application Approval Endpoints ---
+  app.post('/api/admin/tables', requireDealerAuth, async (req, res) => {
+    try {
+      const { title, eventDate, format, description, status, spotsTotal } = req.body as {
+        title?: string;
+        eventDate?: string;
+        format?: string;
+        description?: string;
+        status?: string;
+        spotsTotal?: number;
+      };
+      if (!title?.trim()) {
+        return res.status(400).json({ error: 'Укажите название стола / игры' });
+      }
+      const created = await createAnnouncement({
+        title: title.trim(),
+        eventDate: (eventDate || 'Дата уточняется').trim(),
+        format: (format || '1 стол (до 11 мест) • Стек 25 000 • Уровни по 10 мин').trim(),
+        description: (description || 'Спортивный турнир по Техасскому Холдему.').trim(),
+        status: status || 'registration',
+        spotsTotal: Number(spotsTotal) || 11,
+      });
+      const updatedAnnouncements = await getAllAnnouncements();
+      broadcast({ type: 'data:refresh', payload: { announcements: updatedAnnouncements } });
+      res.json({ table: created, announcements: updatedAnnouncements });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || 'Ошибка создания стола' });
+    }
+  });
+
+  app.put('/api/admin/tables/:id', requireDealerAuth, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const updated = await updateAnnouncement(id, req.body);
+      if (!updated) {
+        return res.status(404).json({ error: 'Стол не найден' });
+      }
+      const updatedAnnouncements = await getAllAnnouncements();
+      broadcast({ type: 'data:refresh', payload: { announcements: updatedAnnouncements } });
+      res.json({ table: updated, announcements: updatedAnnouncements });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || 'Ошибка обновления стола' });
+    }
+  });
+
+  app.delete('/api/admin/tables/:id', requireDealerAuth, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      await deleteAnnouncement(id);
+      const updatedAnnouncements = await getAllAnnouncements();
+      broadcast({ type: 'data:refresh', payload: { announcements: updatedAnnouncements } });
+      res.json({ announcements: updatedAnnouncements });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || 'Ошибка удаления стола' });
+    }
+  });
+
+  app.post('/api/admin/tables/:id/applications/approve', requireDealerAuth, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const { playerId, playerName } = req.body as { playerId: number; playerName?: string };
+      const updatedAnnouncements = await approveAnnouncementApplication(
+        id,
+        Number(playerId),
+        playerName
+      );
+      broadcast({ type: 'data:refresh', payload: { announcements: updatedAnnouncements } });
+      res.json({ announcements: updatedAnnouncements });
+    } catch (error: any) {
+      res.status(400).json({ error: error.message || 'Ошибка одобрения заявки' });
+    }
+  });
+
+  app.post('/api/admin/tables/:id/applications/reject', requireDealerAuth, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const { playerId, playerName } = req.body as { playerId: number; playerName?: string };
+      const updatedAnnouncements = await rejectAnnouncementApplication(
+        id,
+        Number(playerId),
+        playerName
+      );
+      broadcast({ type: 'data:refresh', payload: { announcements: updatedAnnouncements } });
+      res.json({ announcements: updatedAnnouncements });
+    } catch (error: any) {
+      res.status(400).json({ error: error.message || 'Ошибка отклонения заявки' });
+    }
+  });
+
+  app.post('/api/admin/tables/:id/players/remove', requireDealerAuth, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const { playerId, playerName } = req.body as { playerId: number; playerName?: string };
+      const updatedAnnouncements = await removeApprovedPlayerFromAnnouncement(
+        id,
+        Number(playerId),
+        playerName
+      );
+      broadcast({ type: 'data:refresh', payload: { announcements: updatedAnnouncements } });
+      res.json({ announcements: updatedAnnouncements });
+    } catch (error: any) {
+      res.status(400).json({ error: error.message || 'Ошибка удаления игрока со стола' });
     }
   });
 

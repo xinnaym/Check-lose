@@ -29,6 +29,12 @@ import {
   Mail,
   User,
   Users,
+  Pencil,
+  Trash2,
+  Check,
+  X,
+  Clock,
+  LayoutGrid,
 } from 'lucide-react';
 
 export const AdminView: React.FC = () => {
@@ -51,6 +57,12 @@ export const AdminView: React.FC = () => {
     startNewTournament,
     addPlayer,
     editPlayer,
+    createTable,
+    updateTable,
+    deleteTable,
+    approveTableApplication,
+    rejectTableApplication,
+    removeApprovedPlayerFromTable,
   } = useClub();
 
   // Dealer Account Auth State
@@ -78,6 +90,19 @@ export const AdminView: React.FC = () => {
 
   const [banReasonInput, setBanReasonInput] = useState<Record<number, string>>({});
 
+  // Dealer Table CRUD State
+  const [tableFormOpen, setTableFormOpen] = useState(false);
+  const [editingTableId, setEditingTableId] = useState<number | null>(null);
+  const [confirmDeleteTableId, setConfirmDeleteTableId] = useState<number | null>(null);
+  const [tableForm, setTableForm] = useState({
+    title: '',
+    eventDate: 'Пятница • 20:00',
+    format: '1 стол (до 11 мест) • Стек 25 000 • Уровни по 10 мин',
+    description: 'Спортивный рейтинговый турнир по Техасскому Холдему.',
+    status: 'registration',
+    spotsTotal: 11,
+  });
+
   useEffect(() => {
     const timer = window.setInterval(() => setNowTs(Date.now()), 1000);
     return () => window.clearInterval(timer);
@@ -86,9 +111,46 @@ export const AdminView: React.FC = () => {
   useEffect(() => {
     const eligible = players.filter((p) => !p.isBanned);
     if (eligible.length > 0 && selectedIds.length === 0) {
-      setSelectedIds(eligible.slice(0, 10).map((p) => p.id));
+      const initial = eligible.slice(0, 11).map((p) => p.id);
+      setSelectedIds(initial);
+      setNewFormat(initial.length > 11 ? '2_tables' : '1_table');
     }
   }, [players, selectedIds.length]);
+
+  const matchesNameOrSurname = (fullName: string, nickname: string, query: string) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    const parts = q.split(/\s+/);
+    const target = `${fullName} ${nickname}`.toLowerCase();
+    return parts.every((part) => target.includes(part));
+  };
+
+  const activePlayersList = liveState?.activePlayers ?? [];
+
+  const filteredActiveTablePlayers = useMemo(() => {
+    return activePlayersList.filter((p) =>
+      matchesNameOrSurname(p.name, p.nickname, activeTableSearch)
+    );
+  }, [activePlayersList, activeTableSearch]);
+
+  const filteredClubMembers = useMemo(() => {
+    return players.filter((p) =>
+      matchesNameOrSurname(p.name, p.nickname, memberSearch)
+    );
+  }, [players, memberSearch]);
+
+  const filteredNewGamePlayers = useMemo(() => {
+    return players.filter((p) =>
+      matchesNameOrSurname(p.name, p.nickname, newGamePlayerSearch)
+    );
+  }, [players, newGamePlayerSearch]);
+
+  const totalPendingApplications = useMemo(() => {
+    return announcements.reduce(
+      (sum, table) => sum + parseRegisteredPlayers(table.pendingPlayersJson).length,
+      0
+    );
+  }, [announcements]);
 
   const showNotice = (msg: string) => {
     setToast(msg);
@@ -255,41 +317,68 @@ export const AdminView: React.FC = () => {
     return formatClock(diffSec);
   };
 
-  const matchesNameOrSurname = (fullName: string, nickname: string, query: string) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    const parts = q.split(/\s+/);
-    const target = `${fullName} ${nickname}`.toLowerCase();
-    return parts.every((part) => target.includes(part));
-  };
-
-  const filteredActiveTablePlayers = useMemo(() => {
-    return liveState.activePlayers.filter((p) =>
-      matchesNameOrSurname(p.name, p.nickname, activeTableSearch)
-    );
-  }, [liveState.activePlayers, activeTableSearch]);
-
-  const filteredClubMembers = useMemo(() => {
-    return players.filter((p) =>
-      matchesNameOrSurname(p.name, p.nickname, memberSearch)
-    );
-  }, [players, memberSearch]);
-
-  const filteredNewGamePlayers = useMemo(() => {
-    return players.filter((p) =>
-      matchesNameOrSurname(p.name, p.nickname, newGamePlayerSearch)
-    );
-  }, [players, newGamePlayerSearch]);
-
   const toggleSelect = (id: number) => {
     const targetPlayer = players.find((p) => p.id === id);
     if (targetPlayer?.isBanned) {
       showNotice(`Игрок ${targetPlayer.name} забанен в клубе. Снимите бан ниже для допуска.`);
       return;
     }
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setSelectedIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      setNewFormat(next.length > 11 ? '2_tables' : '1_table');
+      return next;
+    });
+  };
+
+  const openCreateTableForm = () => {
+    setEditingTableId(null);
+    setTableForm({
+      title: '',
+      eventDate: 'Пятница • 20:00',
+      format: '1 стол (до 11 мест) • Стек 25 000 • Уровни по 10 мин',
+      description: 'Спортивный рейтинговый турнир по Техасскому Холдему.',
+      status: 'registration',
+      spotsTotal: 11,
+    });
+    setTableFormOpen(true);
+  };
+
+  const openEditTableForm = (tableId: number) => {
+    const existing = announcements.find((a) => a.id === tableId);
+    if (!existing) return;
+    setEditingTableId(existing.id);
+    setTableForm({
+      title: existing.title,
+      eventDate: existing.eventDate,
+      format: existing.format,
+      description: existing.description,
+      status: existing.status,
+      spotsTotal: existing.spotsTotal,
+    });
+    setTableFormOpen(true);
+  };
+
+  const handleSaveTableForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tableForm.title.trim()) {
+      showNotice('Укажите название стола / игры');
+      return;
+    }
+    await run(async () => {
+      if (editingTableId !== null) {
+        await updateTable(editingTableId, {
+          ...tableForm,
+          spotsTotal: Math.max(2, Number(tableForm.spotsTotal) || 11),
+        });
+      } else {
+        await createTable({
+          ...tableForm,
+          spotsTotal: Math.max(2, Number(tableForm.spotsTotal) || 11),
+        });
+      }
+      setTableFormOpen(false);
+      setEditingTableId(null);
+    }, editingTableId !== null ? `Стол «${tableForm.title}» обновлён` : `Создан новый стол «${tableForm.title}»`);
   };
 
   const handleLoadRegisteredFromTable = (announcementId: number) => {
@@ -308,14 +397,14 @@ export const AdminView: React.FC = () => {
       .map((p) => p.id);
 
     setNewTitle(targetTable.title);
-    setNewFormat(targetTable.spotsTotal > 10 ? '2_tables' : '1_table');
+    setNewFormat(matchedIds.length > 11 ? '2_tables' : '1_table');
     if (matchedIds.length > 0) {
       setSelectedIds(matchedIds);
       showNotice(
-        `Загружено ${matchedIds.length} записавшихся участников со стола «${targetTable.title}»`
+        `Загружено ${matchedIds.length} одобренных участников со стола «${targetTable.title}»`
       );
     } else {
-      showNotice('За этим столом пока нет записавшихся участников');
+      showNotice('За этим столом пока нет одобренных участников');
     }
   };
 
@@ -873,7 +962,427 @@ export const AdminView: React.FC = () => {
         </div>
       </div>
 
-      {/* 4. START NEW EVENING GAME (1 OR 2 TABLES) WITH TABLE REGISTRATIONS & NAME SEARCH */}
+      {/* 4. DEALER TABLE MANAGEMENT (CRUD) & APPLICATION APPROVALS */}
+      <div className="glass-panel rounded-3xl p-5 sm:p-8 space-y-5">
+        <div className="flex flex-col justify-between gap-4 border-b border-white/10 pb-5 sm:flex-row sm:items-center">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F97316]">
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span>УПРАВЛЕНИЕ СТОЛАМИ И ЗАЯВКАМИ</span>
+              {totalPendingApplications > 0 && (
+                <span className="font-mono-tabular rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-black">
+                  {totalPendingApplications} нов.
+                </span>
+              )}
+            </div>
+            <h2 className="font-display mt-1 text-xl sm:text-2xl font-bold text-white">
+              Столы клуба и заявки игроков ({announcements.length})
+            </h2>
+            <p className="mt-1 text-xs text-slate-400">
+              Создавайте, редактируйте и удаляйте столы, одобряйте или отклоняйте заявки от игроков
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={openCreateTableForm}
+            className="btn-crimson inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Создать стол</span>
+          </button>
+        </div>
+
+        {/* Create / Edit Table Form */}
+        {tableFormOpen && (
+          <form
+            onSubmit={handleSaveTableForm}
+            className="glass-well rounded-2xl p-4 sm:p-5 space-y-4 border border-[#F97316]/40"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-display text-base font-bold text-white">
+                {editingTableId !== null ? 'Редактирование стола' : 'Новый турнирный стол'}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setTableFormOpen(false);
+                  setEditingTableId(null);
+                }}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">Название игры / стола *</label>
+                <input
+                  type="text"
+                  required
+                  value={tableForm.title}
+                  onChange={(e) => setTableForm((f) => ({ ...f, title: e.target.value }))}
+                  placeholder="Например: Вечерний турнир • Стол #4"
+                  className="glass-well w-full rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#F97316] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">Дата и время *</label>
+                <input
+                  type="text"
+                  required
+                  value={tableForm.eventDate}
+                  onChange={(e) => setTableForm((f) => ({ ...f, eventDate: e.target.value }))}
+                  placeholder="Пятница • 20:00"
+                  className="glass-well w-full rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#F97316] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+              <div className="sm:col-span-2">
+                <label className="block text-xs text-slate-300 mb-1">Формат</label>
+                <input
+                  type="text"
+                  value={tableForm.format}
+                  onChange={(e) => setTableForm((f) => ({ ...f, format: e.target.value }))}
+                  className="glass-well w-full rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-[#F97316] focus:outline-none"
+                />
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTableForm((f) => ({
+                        ...f,
+                        spotsTotal: 11,
+                        format: '1 стол (до 11 мест) • Стек 25 000 • Уровни по 10 мин',
+                      }))
+                    }
+                    className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
+                  >
+                    Шаблон: 1 стол (11 мест)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTableForm((f) => ({
+                        ...f,
+                        spotsTotal: 20,
+                        format: '2 стола (от 12 до 20 мест) • Стек 25 000 • Уровни по 10 мин',
+                      }))
+                    }
+                    className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
+                  >
+                    Шаблон: 2 стола (20 мест)
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-1">
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">Макс. мест</label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={40}
+                    value={tableForm.spotsTotal}
+                    onChange={(e) =>
+                      setTableForm((f) => ({
+                        ...f,
+                        spotsTotal: Number(e.target.value) || 11,
+                      }))
+                    }
+                    className="glass-well w-full rounded-xl px-3.5 py-2 text-sm text-white focus:border-[#F97316] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">Статус</label>
+                  <select
+                    value={tableForm.status}
+                    onChange={(e) => setTableForm((f) => ({ ...f, status: e.target.value }))}
+                    className="glass-well w-full rounded-xl px-3 py-2 text-xs text-white focus:border-[#F97316] focus:outline-none"
+                  >
+                    <option value="registration" className="bg-[#0b0b0f]">Открыт приём заявок</option>
+                    <option value="upcoming" className="bg-[#0b0b0f]">Скоро</option>
+                    <option value="closed" className="bg-[#0b0b0f]">Запись закрыта</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">Описание игры</label>
+              <textarea
+                rows={2}
+                value={tableForm.description}
+                onChange={(e) => setTableForm((f) => ({ ...f, description: e.target.value }))}
+                placeholder="Краткие условия, структура очков, примечания дилера..."
+                className="glass-well w-full rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-[#F97316] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setTableFormOpen(false);
+                  setEditingTableId(null);
+                }}
+                className="btn-glass rounded-xl px-4 py-2 text-xs font-bold text-slate-300 hover:text-white cursor-pointer"
+              >
+                Отмена
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="btn-crimson rounded-xl px-5 py-2 text-xs font-extrabold disabled:opacity-40 cursor-pointer"
+              >
+                {editingTableId !== null ? 'Сохранить изменения' : 'Создать стол'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* List of Club Tables with Pending Applications & Approved Players */}
+        {announcements.length === 0 ? (
+          <div className="glass-well rounded-2xl p-6 text-center text-xs text-slate-400">
+            Столов пока нет. Нажмите «Создать стол», чтобы добавить первую игру.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {announcements.map((table) => {
+              const approvedList = parseRegisteredPlayers(table.registeredPlayersJson);
+              const pendingList = parseRegisteredPlayers(table.pendingPlayersJson);
+              const isFull = approvedList.length >= table.spotsTotal;
+              const isDeleting = confirmDeleteTableId === table.id;
+
+              return (
+                <div
+                  key={table.id}
+                  className={`rounded-2xl p-4 sm:p-5 space-y-4 ${
+                    pendingList.length > 0
+                      ? 'border border-amber-400/45 bg-amber-500/[0.04]'
+                      : 'glass-well'
+                  }`}
+                >
+                  {/* Table Header & Actions */}
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="font-mono-tabular font-bold text-[#F97316]">
+                          {table.eventDate}
+                        </span>
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 font-semibold text-slate-300">
+                          {table.status === 'closed'
+                            ? 'Закрыт'
+                            : table.status === 'upcoming'
+                              ? 'Скоро'
+                              : 'Приём заявок'}
+                        </span>
+                        <span className="font-mono-tabular font-bold text-emerald-400">
+                          {approvedList.length}/{table.spotsTotal}
+                        </span>
+                      </div>
+                      <h3 className="font-display text-base font-bold text-white truncate">
+                        {table.title}
+                      </h3>
+                      <p className="text-[11px] text-slate-400 line-clamp-2">
+                        {table.description}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => openEditTableForm(table.id)}
+                        className="btn-glass inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                        title="Редактировать стол"
+                      >
+                        <Pencil className="h-3 w-3 text-[#F97316]" />
+                        <span>Изм.</span>
+                      </button>
+
+                      {isDeleting ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              run(async () => {
+                                await deleteTable(table.id);
+                                setConfirmDeleteTableId(null);
+                              }, `Стол «${table.title}» удалён`)
+                            }
+                            className="rounded-lg border border-rose-500/60 bg-rose-500/25 px-2.5 py-1.5 text-[11px] font-extrabold text-rose-200 hover:bg-rose-500/35 cursor-pointer"
+                          >
+                            Да, удалить
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteTableId(null)}
+                            className="btn-glass rounded-lg px-2 py-1.5 text-[11px] text-slate-300 cursor-pointer"
+                          >
+                            Нет
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setConfirmDeleteTableId(table.id)}
+                          className="btn-glass inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-rose-300 hover:text-rose-200 cursor-pointer"
+                          title="Удалить стол"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Pending Applications Queue */}
+                  <div className="space-y-2 border-t border-white/10 pt-3">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
+                        <Clock className="h-3.5 w-3.5" />
+                        <span>Заявки на рассмотрении ({pendingList.length})</span>
+                      </span>
+                    </div>
+
+                    {pendingList.length === 0 ? (
+                      <div className="text-[11px] text-slate-500">
+                        Новых заявок пока нет
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {pendingList.map((applicant) => (
+                          <div
+                            key={`${table.id}-pending-${applicant.playerId}-${applicant.name}`}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/30 bg-black/40 px-3 py-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-bold text-white">{applicant.name}</span>
+                              {applicant.nickname && (
+                                <span className="ml-1.5 text-slate-400">({applicant.nickname})</span>
+                              )}
+                              {applicant.requestedAt && (
+                                <span className="ml-2 font-mono-tabular text-[10px] text-amber-300">
+                                  {applicant.requestedAt}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={busy || isFull}
+                                onClick={() =>
+                                  run(
+                                    () =>
+                                      approveTableApplication(
+                                        table.id,
+                                        applicant.playerId,
+                                        applicant.name
+                                      ),
+                                    `Игрок ${applicant.name} одобрен за стол «${table.title}»`
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-extrabold text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-40 cursor-pointer"
+                              >
+                                <Check className="h-3 w-3" />
+                                <span>{isFull ? 'Мест нет' : 'Одобрить'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  run(
+                                    () =>
+                                      rejectTableApplication(
+                                        table.id,
+                                        applicant.playerId,
+                                        applicant.name
+                                      ),
+                                    `Заявка игрока ${applicant.name} отклонена`
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-300 hover:bg-rose-500/25 cursor-pointer"
+                              >
+                                <X className="h-3 w-3" />
+                                <span>Откл.</span>
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Approved Roster */}
+                  <div className="space-y-2 border-t border-white/10 pt-3">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Одобренные игроки ({approvedList.length})</span>
+                      </span>
+                      {approvedList.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleLoadRegisteredFromTable(table.id)}
+                          className="text-[11px] font-bold text-[#F97316] underline hover:text-orange-300 cursor-pointer"
+                        >
+                          В турнир →
+                        </button>
+                      )}
+                    </div>
+
+                    {approvedList.length === 0 ? (
+                      <div className="text-[11px] text-slate-500">
+                        Пока нет одобренных игроков
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {approvedList.map((reg) => (
+                          <span
+                            key={`${table.id}-reg-${reg.playerId}-${reg.name}`}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-black/45 px-2 py-1 text-[11px] font-medium text-slate-200"
+                          >
+                            <span>{reg.name}</span>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              title="Убрать игрока со стола"
+                              onClick={() =>
+                                run(
+                                  () =>
+                                    removeApprovedPlayerFromTable(
+                                      table.id,
+                                      reg.playerId,
+                                      reg.name
+                                    ),
+                                  `${reg.name} убран со стола «${table.title}»`
+                                )
+                              }
+                              className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 5. START NEW EVENING GAME (1 OR 2 TABLES) WITH TABLE REGISTRATIONS & NAME SEARCH */}
       <div className="glass-panel rounded-3xl p-5 sm:p-8">
         <div className="flex flex-col justify-between gap-4 border-b border-white/10 pb-5 sm:flex-row sm:items-center">
           <div>
@@ -881,7 +1390,7 @@ export const AdminView: React.FC = () => {
               Запустить новый турнир вечера
             </h2>
             <p className="mt-1 text-xs text-slate-400">
-              Загрузите записавшихся на стол с сайта или отметьте игроков вручную через поиск
+              Загрузите одобренных игроков со стола или отметьте участников вручную через поиск
             </p>
           </div>
 
@@ -903,12 +1412,12 @@ export const AdminView: React.FC = () => {
           </form>
         </div>
 
-        {/* One-Click Load Registered Players from Website Evening Tables */}
+        {/* One-Click Load Approved Players from Website Evening Tables */}
         {announcements.length > 0 && (
           <div className="mt-5 rounded-2xl border border-white/10 bg-black/30 p-4">
             <div className="flex items-center gap-1.5 text-xs font-bold text-[#F97316]">
               <Users className="h-3.5 w-3.5" />
-              <span>ЗАПИСАВШИЕСЯ НА СТОЛЫ ЧЕРЕЗ САЙТ:</span>
+              <span>ЗАГРУЗИТЬ ОДОБРЕННЫХ ИГРОКОВ СО СТОЛА:</span>
             </div>
             <div className="mt-2.5 flex flex-wrap gap-2">
               {announcements.map((table, idx) => {
@@ -943,7 +1452,9 @@ export const AdminView: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400">Формат и шаблон очков</label>
+            <label className="block text-xs text-slate-400">
+              Формат и шаблон очков (до 11 — 1 стол, больше 11 — 2 стола)
+            </label>
             <div className="glass-well mt-1.5 flex items-center gap-1 rounded-xl p-1">
               <button
                 type="button"
@@ -952,15 +1463,17 @@ export const AdminView: React.FC = () => {
                   setSelectedIds(
                     players
                       .filter((p) => !p.isBanned)
-                      .slice(0, 10)
+                      .slice(0, 11)
                       .map((p) => p.id)
                   );
                 }}
                 className={`flex-1 rounded-lg py-2 px-2 text-xs font-extrabold transition-all cursor-pointer ${
-                  newFormat === '1_table' ? 'btn-crimson' : 'text-slate-400 hover:text-white'
+                  selectedIds.length <= 11
+                    ? 'btn-crimson'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
-                1 стол (10 мест · 150 очк.)
+                1 стол (до 11 мест · 150 очк.)
               </button>
               <button
                 type="button"
@@ -974,10 +1487,12 @@ export const AdminView: React.FC = () => {
                   );
                 }}
                 className={`flex-1 rounded-lg py-2 px-2 text-xs font-extrabold transition-all cursor-pointer ${
-                  newFormat === '2_tables' ? 'btn-crimson' : 'text-slate-400 hover:text-white'
+                  selectedIds.length > 11
+                    ? 'btn-crimson'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
-                2 стола (до 20 мест · 280 очк.)
+                2 стола (&gt;11 мест · 280 очк.)
               </button>
             </div>
           </div>
@@ -986,7 +1501,13 @@ export const AdminView: React.FC = () => {
         <div className="mt-5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="text-xs font-semibold text-slate-300">
-              Отметьте участников на вечер ({selectedIds.length} выбрано):
+              Отметьте участников на вечер ({selectedIds.length} выбрано ·{' '}
+              <span className="text-[#F97316]">
+                {selectedIds.length > 11
+                  ? 'автоматически 2 стола (Шаблон B)'
+                  : '1 стол до 11 мест (11-е место: +5 очк.)'}
+              </span>
+              ):
             </div>
 
             {/* Search players by First Name & Last Name when assembling table */}
